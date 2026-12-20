@@ -326,16 +326,48 @@ write_user_env() {
   grep -qF "$PROFILE_LINE" "$PROFILE_FILE" || printf '\n%s\n' "$PROFILE_LINE" >> "$PROFILE_FILE"
 }
 
+OLLAMA_USER_UNIT="bravest-ollama.service"
+
+write_ollama_user_unit() {
+  local value="$1"
+  mkdir -p "$USER_UNIT_DIR" "$DATA_DIR"
+  cat > "${USER_UNIT_DIR}/${OLLAMA_USER_UNIT}" <<UNIT
+[Unit]
+Description=Bravest local AI (ollama serve)
+After=network-online.target
+
+[Service]
+Environment="OLLAMA_ORIGINS=${value}"
+ExecStart="${OLLAMA_BIN}" serve
+Restart=on-failure
+StandardOutput=append:${DATA_DIR}/ollama.log
+StandardError=append:${DATA_DIR}/ollama.log
+
+[Install]
+WantedBy=default.target
+UNIT
+  systemctl --user daemon-reload
+  systemctl --user enable "$OLLAMA_USER_UNIT" >/dev/null 2>&1
+  systemctl --user restart "$OLLAMA_USER_UNIT" >/dev/null 2>&1
+}
+
 restart_ollama() {
   if has_ollama_service; then
     need_root "restart the ollama service"
     $SUDO systemctl restart ollama.service
     return 0
   fi
+  if has_user_systemd; then systemctl --user stop "$OLLAMA_USER_UNIT" >/dev/null 2>&1 || true; fi
   pkill -f 'ollama serve' >/dev/null 2>&1 || true
   sleep 1
   mkdir -p "$DATA_DIR"
-  OLLAMA_ORIGINS="$1" nohup "$OLLAMA_BIN" serve >"${DATA_DIR}/ollama.log" 2>&1 &
+  if has_user_systemd; then
+    write_ollama_user_unit "$1"
+    say_ok "Ollama will also start by itself when you log in (systemd user service ${OLLAMA_USER_UNIT})."
+  else
+    OLLAMA_ORIGINS="$1" nohup "$OLLAMA_BIN" serve >"${DATA_DIR}/ollama.log" 2>&1 &
+    say_warn "No systemd user session: Ollama will not start by itself after a reboot. Run 'ollama serve' or this setup again then."
+  fi
 }
 
 classify_body_ollama() {
@@ -594,6 +626,8 @@ remove_service_dropin() {
 remove_llama_service() {
   if has_user_systemd; then
     systemctl --user disable --now "$LLAMA_UNIT" >/dev/null 2>&1 || true
+    systemctl --user disable --now "$OLLAMA_USER_UNIT" >/dev/null 2>&1 || true
+    rm -f "${USER_UNIT_DIR}/${OLLAMA_USER_UNIT}"
     rm -f "${USER_UNIT_DIR}/${LLAMA_UNIT}"
     systemctl --user daemon-reload >/dev/null 2>&1 || true
   fi

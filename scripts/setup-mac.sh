@@ -321,9 +321,30 @@ install_ollama() {
 }
 
 write_origins_launch_agent() {
-  local value="$1" plist="${AGENTS_DIR}/${ORIGINS_AGENT_LABEL}.plist"
-  mkdir -p "$AGENTS_DIR"
-  cat > "$plist" <<EOF
+  local value="$1" plist="${AGENTS_DIR}/${ORIGINS_AGENT_LABEL}.plist" helper="${STATE_DIR}/ollama-login.sh"
+  mkdir -p "$AGENTS_DIR" "$STATE_DIR" "$LOG_DIR"
+  cat > "$helper" <<HELPER
+#!/bin/bash
+export PATH="/opt/homebrew/bin:/usr/local/bin:\$PATH"
+launchctl setenv OLLAMA_ORIGINS '${value}'
+probe() { curl -s -o /dev/null -m 2 -w '%{http_code}' -H 'Origin: chrome-extension://bravest' '${OLLAMA_URL}/api/version' 2>/dev/null; }
+app=""
+for p in "/Applications/Ollama.app" "\$HOME/Applications/Ollama.app"; do [ -d "\$p" ] && app="\$p" && break; done
+brew_service() { command -v brew >/dev/null 2>&1 && brew services list 2>/dev/null | awk '\$1=="ollama"{print \$2}' | grep -q '^started\$'; }
+start_ollama() {
+  if brew_service; then brew services restart ollama >/dev/null 2>&1; return; fi
+  osascript -e 'tell application "Ollama" to quit' >/dev/null 2>&1
+  sleep 2
+  pkill -f 'ollama serve' >/dev/null 2>&1
+  if [ -n "\$app" ]; then open -g -a "\$app"; else OLLAMA_ORIGINS='${value}' nohup ollama serve >>'${LOG_DIR}/ollama.log' 2>&1 & fi
+}
+code=000
+for i in \$(seq 1 20); do code=\$(probe); [ "\$code" != "000" ] && break; sleep 1; done
+if [ "\$code" = "000" ] || [ "\$code" = "403" ]; then start_ollama; fi
+exit 0
+HELPER
+  chmod +x "$helper"
+  cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -331,16 +352,16 @@ write_origins_launch_agent() {
   <key>Label</key><string>${ORIGINS_AGENT_LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/bin/launchctl</string>
-    <string>setenv</string>
-    <string>OLLAMA_ORIGINS</string>
-    <string>${value}</string>
+    <string>/bin/bash</string>
+    <string>${helper}</string>
   </array>
   <key>RunAtLoad</key><true/>
+  <key>StandardErrorPath</key><string>${LOG_DIR}/ollama-login.log</string>
 </dict>
 </plist>
-EOF
+PLIST
   launchctl unload "$plist" >/dev/null 2>&1 || true
+  launchctl setenv OLLAMA_ORIGINS "$value"
   launchctl load -w "$plist" >/dev/null 2>&1 || true
 }
 
@@ -573,6 +594,7 @@ do_uninstall() {
   current="$(launchctl getenv OLLAMA_ORIGINS 2>/dev/null || true)"
   rest="$(strip_bravest_origins "$current")"
   launchctl unload "${AGENTS_DIR}/${ORIGINS_AGENT_LABEL}.plist" >/dev/null 2>&1 || true
+  rm -f "${STATE_DIR}/ollama-login.sh"
   rm -f "${AGENTS_DIR}/${ORIGINS_AGENT_LABEL}.plist"
   if [ -n "$rest" ]; then
     launchctl setenv OLLAMA_ORIGINS "$rest"
