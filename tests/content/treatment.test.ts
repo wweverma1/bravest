@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Verdict } from '../../src/shared/types';
 import { OK_ATTR, TREAT_ATTR, Treatments, pageBarParts, plainReason, stubParts, type Appearance, type TreatedRecord } from '../../src/content/treatment';
 import { QuipBook, cleanQuip, parseQuipSet } from '../../src/content/quips';
-import { MAX_PIECES, planStack } from '../../src/content/stack';
+import { MAX_PIECES, floorPoint, hopPath, planStack, STACK_FOOTER } from '../../src/content/stack';
 import { luminance, parseColor, shadowOf, themeFor } from '../../src/content/ui';
 
 const verdict: Verdict = { isSlop: true, confidence: 0.91, reasonCode: 'template-opener', shortLabel: 'Generic AI template', layer: 1 };
@@ -260,15 +260,20 @@ describe('placeholders', () => {
     document.body.innerHTML = '';
   });
 
-  it('stack is a screensaver card sized to min(200, content height) with a Show footer', () => {
+  it('stack is a screensaver card exactly as tall as the hidden post, with a Show footer', () => {
     const { tr, target } = setup('collapse', { placeholder: 'stack' });
+    target.style.marginTop = '12px';
+    target.style.marginBottom = '20px';
     fakeHeight(target, 320);
     tr.add(record(target));
-    const stub = target.previousElementSibling!;
+    const stub = target.previousElementSibling! as HTMLElement;
     expect(stub.getAttribute('data-variant')).toBe('stack');
     const root = shadowOf(stub)!;
     const stage = root.querySelector('.stage') as HTMLElement;
-    expect(stage.style.height).toBe('96px');
+    expect(stage.style.height).toBe('276px');
+    expect(stub.style.getPropertyValue('--bv-h')).toBe('320px');
+    expect(stub.style.getPropertyValue('--bv-mt')).toBe('12px');
+    expect(stub.style.getPropertyValue('--bv-mb')).toBe('20px');
     const pieces = root.querySelectorAll('.p svg.piece');
     expect(pieces.length).toBeGreaterThan(0);
     expect(pieces.length).toBeLessThanOrEqual(MAX_PIECES + 8);
@@ -325,7 +330,17 @@ describe('placeholders', () => {
     expect(tr.isAnimating(tr.list()[0])).toBe(false);
   });
 
-  it('with motion, the content folds (220ms) before display none and the stub lands', () => {
+  it('a quip placeholder keeps the hidden post height too', () => {
+    const { tr, target } = setup('collapse', { placeholder: 'quip' });
+    fakeHeight(target, 410);
+    tr.add(record(target));
+    const stub = target.previousElementSibling! as HTMLElement;
+    expect(stub.getAttribute('data-variant')).toBe('quip');
+    expect(stub.hasAttribute('data-fill')).toBe(true);
+    expect(stub.style.getPropertyValue('--bv-h')).toBe('410px');
+  });
+
+  it('with motion, the post is swapped at once and the same-size stub lands (no height animation)', () => {
     mockReducedMotion(false);
     const anims: { onfinish: null | (() => void); cancel: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn>; opts: KeyframeAnimationOptions }[] = [];
     (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (_k: Keyframe[], opts: KeyframeAnimationOptions) {
@@ -336,13 +351,9 @@ describe('placeholders', () => {
     const { tr, target } = setup('collapse', { placeholder: 'quip' });
     target.getBoundingClientRect = () => ({ top: 10, bottom: 210, left: 0, right: 600, width: 600, height: 200, x: 0, y: 10, toJSON: () => ({}) }) as DOMRect;
     tr.add(record(target));
-    const fold = anims[0];
-    expect(fold.opts.duration).toBe(220);
-    expect(String(fold.opts.easing)).toContain('cubic-bezier(.2,.8,.2,1)');
-    expect(target.style.getPropertyValue('display')).toBe('flex');
-    expect(target.previousElementSibling!.hasAttribute('data-land')).toBe(true);
-    fold.onfinish!();
+    expect(anims).toHaveLength(0);
     expect(target.style.getPropertyValue('display')).toBe('none');
+    expect(target.previousElementSibling!.hasAttribute('data-land')).toBe(true);
   });
 });
 
@@ -399,6 +410,19 @@ describe('screensaver plan', () => {
     const playing = recs.filter((r) => tr.isAnimating(r)).length;
     expect(playing).toBe(3);
     expect(recs.filter((r) => r.stub!.hasAttribute('data-live')).length).toBe(3);
+  });
+});
+
+describe('helmet hop', () => {
+  it('arcs above both screensavers and lands on the second floor', () => {
+    const from = floorPoint({ left: 0, width: 600, bottom: 400 }, 0.5);
+    const to = floorPoint({ left: 0, width: 600, bottom: 900 }, 0.5);
+    expect(from.y).toBe(400 - STACK_FOOTER - 8 - 18);
+    const pts = hopPath(from, to);
+    expect(pts[0]).toEqual(from);
+    expect(pts[pts.length - 1].x).toBeCloseTo(to.x);
+    expect(pts[pts.length - 1].y).toBeCloseTo(to.y);
+    expect(Math.min(...pts.map((p) => p.y))).toBeLessThan(from.y);
   });
 });
 

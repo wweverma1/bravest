@@ -1,7 +1,7 @@
 import { hash32 } from './quips';
-import { canAnimate, el, piece } from './ui';
+import { canAnimate, el, makeHost, piece } from './ui';
 
-export const STACK_MAX = 140;
+export const STACK_CAP = 1600;
 export const STACK_MIN = 96;
 export const STACK_FOOTER = 44;
 export const PIECE = 18;
@@ -11,10 +11,35 @@ export const FLOOR = 8;
 export const MAX_PIECES = 13;
 export const MAX_LIVE = 3;
 const FALL_MS = 560;
+export const HOP_MS = 1100;
+export const HOP_EVERY_MS = [5200, 9800] as const;
+const HOP_CSS = `:host { all: initial; position: fixed !important; left: 0; top: 0; width: ${PIECE}px; height: ${PIECE}px; z-index: 2147483646; pointer-events: none; }
+svg { display: block; filter: drop-shadow(0 2px 3px rgba(64, 20, 16, .25)); }`;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export function hopPath(from: Point, to: Point, steps = 12): Point[] {
+  const peak = Math.min(from.y, to.y) - 48 - Math.min(120, Math.abs(to.y - from.y) * 0.25);
+  const cx = (from.x + to.x) / 2;
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push({ x: u * u * from.x + 2 * u * t * cx + t * t * to.x, y: u * u * from.y + 2 * u * t * peak + t * t * to.y });
+  }
+  return pts;
+}
+
+export function floorPoint(r: { left: number; width: number; bottom: number }, frac: number): Point {
+  return { x: r.left + r.width * frac - PIECE / 2, y: r.bottom - STACK_FOOTER - FLOOR - PIECE };
+}
 
 export function stackHeight(contentHeight: number): number {
   if (!(contentHeight >= STACK_MIN)) return 0;
-  return Math.round(Math.min(STACK_MAX, contentHeight));
+  return Math.round(Math.min(STACK_CAP, contentHeight));
 }
 
 function rng(seed: string): () => number {
@@ -216,6 +241,9 @@ export class StackMotion {
   private onScroll = () => this.schedule();
   private listening = false;
   private queued = false;
+  private hopTimer: ReturnType<typeof setTimeout> | undefined;
+  private hopping: HTMLElement | null = null;
+  private hopTurn = 0;
 
   constructor(private maxLive = MAX_LIVE) {}
 
@@ -303,6 +331,63 @@ export class StackMotion {
           continue;
         }
       }
+    }
+    this.armHop();
+  }
+
+  private armHop(): void {
+    const want = this.running.size >= 2 && typeof document !== 'undefined' && canAnimate(document.documentElement);
+    if (!want) {
+      if (this.hopTimer) clearTimeout(this.hopTimer);
+      this.hopTimer = undefined;
+      return;
+    }
+    if (this.hopTimer) return;
+    const [lo, hi] = HOP_EVERY_MS;
+    this.hopTimer = setTimeout(() => {
+      this.hopTimer = undefined;
+      this.hop();
+      this.armHop();
+    }, lo + Math.random() * (hi - lo));
+  }
+
+  private hop(): void {
+    if (this.hopping || document.visibilityState === 'hidden') return;
+    const vh = window.innerHeight || 0;
+    const hosts = [...this.running]
+      .map((h) => ({ h, r: h.getBoundingClientRect() }))
+      .filter(({ r }) => r.height > STACK_FOOTER + PIECE && r.top >= -PIECE && r.bottom <= vh + PIECE)
+      .sort((a, b) => a.r.top - b.r.top);
+    if (hosts.length < 2) return;
+    const i = this.hopTurn++ % (hosts.length - 1);
+    const down = this.hopTurn % 2 === 1;
+    const [a, b] = down ? [hosts[i], hosts[i + 1]] : [hosts[i + 1], hosts[i]];
+    const from = floorPoint(a.r, 0.35 + Math.random() * 0.3);
+    const to = floorPoint(b.r, 0.35 + Math.random() * 0.3);
+    const pts = hopPath(from, to);
+    const { host, root } = makeHost('bravest-hop', HOP_CSS);
+    root.appendChild(piece(PIECE));
+    document.documentElement.appendChild(host);
+    this.hopping = host;
+    const last = pts.length - 1;
+    const spin = to.x >= from.x ? 360 : -360;
+    const frames: Keyframe[] = pts.map((p, k) => ({
+      offset: (k / last) * 0.86,
+      transform: `translate(${p.x}px, ${p.y}px) rotate(${(k / last) * spin}deg)`,
+      opacity: k === 0 ? 0 : 1,
+    }));
+    frames.push({ offset: 0.92, transform: `translate(${to.x}px, ${to.y + 2}px) rotate(${spin}deg) scale(1.12, .84)`, opacity: 1 });
+    frames.push({ offset: 1, transform: `translate(${to.x}px, ${to.y}px) rotate(${spin}deg) scale(.6)`, opacity: 0 });
+    const done = () => {
+      host.remove();
+      if (this.hopping === host) this.hopping = null;
+    };
+    try {
+      const anim = host.animate(frames, { duration: HOP_MS, easing: 'linear' });
+      anim.onfinish = done;
+      anim.oncancel = done;
+    } catch {
+      done();
     }
   }
 }

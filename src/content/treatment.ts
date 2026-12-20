@@ -1,6 +1,6 @@
 import type { ContentItem, Mode, PlaceholderStyle, ReasonCode, ThemeId, Verdict } from '../shared/types';
 import { QuipBook, hash32 } from './quips';
-import { PIECE, STACK_FOOTER, StackMotion, buildStack, stackHeight } from './stack';
+import { PIECE, STACK_CAP, STACK_FOOTER, StackMotion, buildStack, stackHeight } from './stack';
 import { TOKENS, applyTheme, button, canAnimate, el, helmet, makeHost, prefersReducedMotion, shadowOf, themeFor, visorScan } from './ui';
 
 export type Decision = 'slop' | 'not-slop';
@@ -104,7 +104,7 @@ function cachedTheme(node: Element): 'dark' | 'light' {
 }
 
 export const STUB_CSS = `${TOKENS}
-:host { display: block !important; margin: 6px 0 !important; position: relative; z-index: 1; container-type: inline-size; }
+:host { display: block !important; margin: var(--bv-mt, 6px) 0 var(--bv-mb, 6px) !important; position: relative; z-index: 1; container-type: inline-size; }
 .bar {
   position: relative; display: flex; align-items: center; gap: 10px;
   min-height: 40px; padding: 4px 4px 4px 10px;
@@ -125,6 +125,7 @@ export const STUB_CSS = `${TOKENS}
 :host(:hover) .conf, :host(:focus-within) .conf { opacity: .85; }
 .actions { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
 button.primary { height: 32px; padding: 0 16px; }
+:host([data-variant="quip"][data-fill]) .bar { min-height: var(--bv-h); box-sizing: border-box; }
 @container (max-width: 380px) { .reason, .sep { display: none; } }
 
 :host([data-variant="shown"]) { margin: 6px 0 0 !important; }
@@ -233,6 +234,15 @@ export function whyText(rec: Pick<TreatedRecord, 'verdict' | 'signals'>): string
 function inView(r: { top: number; bottom: number; height: number }): boolean {
   const vh = window.innerHeight || document.documentElement.clientHeight || 0;
   return r.height > 0 && r.bottom > 0 && r.top < vh && r.height < vh * 2;
+}
+
+function marginsOf(t: Element): [number, number] {
+  try {
+    const cs = getComputedStyle(t);
+    return [parseFloat(cs.marginTop) || 0, parseFloat(cs.marginBottom) || 0];
+  } catch {
+    return [0, 0];
+  }
 }
 
 function rectOf(t: Element): DOMRect | null {
@@ -439,6 +449,7 @@ export class Treatments {
     if (primed) this.rects.delete(target);
     const wasHidden = rec.stub?.getAttribute('data-state') === 'hidden';
     const wasHeight = wasHidden ? Number(rec.stub?.getAttribute('data-h') ?? 0) : 0;
+    const wasMargins = wasHidden ? (rec.stub?.getAttribute('data-m') ?? '').split(',').map(Number) : [];
     this.clear(rec);
     if (rec.decision === 'not-slop' || this.mode === 'off') return;
     if (rec.page) {
@@ -481,41 +492,11 @@ export class Treatments {
     }
     const rect = this.mode === 'collapse' && !wasHeight ? primed ?? rectOf(target) : primed;
     const height = wasHeight || rect?.height || 0;
-    const animated = motion === 'fold' && this.fold(target, ap, rect);
-    if (!animated) this.setStyle(target, ap, 'display', 'none');
-    if (this.mode === 'collapse') this.mountPlaceholder(rec, height, animated);
+    const margins: [number, number] = wasMargins.length === 2 && wasMargins.every(Number.isFinite) ? [wasMargins[0], wasMargins[1]] : this.mode === 'collapse' ? marginsOf(target) : [0, 0];
+    const animated = motion === 'fold' && !!rect && canAnimate(target) && inView(rect);
+    this.setStyle(target, ap, 'display', 'none');
+    if (this.mode === 'collapse') this.mountPlaceholder(rec, height, animated, margins);
     else this.mountSeam(rec);
-  }
-
-  private fold(target: HTMLElement, ap: Applied, rect: DOMRect | null): boolean {
-    if (!rect || !canAnimate(target) || !inView(rect)) return false;
-    const cs = getComputedStyle(target);
-    try {
-      const anim = target.animate(
-        [
-          {
-            height: `${rect.height}px`, opacity: 1, overflow: 'hidden', boxSizing: 'border-box',
-            paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, marginTop: cs.marginTop, marginBottom: cs.marginBottom, transform: 'none',
-          },
-          { opacity: 0.25, offset: 0.6 },
-          {
-            height: '0px', opacity: 0, overflow: 'hidden', boxSizing: 'border-box',
-            paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', transform: 'translateY(-6px) scale(.99)',
-          },
-        ],
-        { duration: FOLD_MS, easing: EASE, fill: 'forwards' },
-      );
-      ap.anim = anim;
-      anim.onfinish = () => {
-        if (ap.anim !== anim) return;
-        this.setStyle(target, ap, 'display', 'none');
-        ap.anim = undefined;
-        anim.cancel();
-      };
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   private unfold(target: HTMLElement, ap: Applied): void {
@@ -525,9 +506,8 @@ export class Treatments {
     try {
       const anim = target.animate(
         [
-          { height: '0px', opacity: 0, overflow: 'hidden', boxSizing: 'border-box', transform: 'translateY(-4px)' },
-          { opacity: 0.4, offset: 0.4 },
-          { height: `${rect.height}px`, opacity: 1, overflow: 'hidden', boxSizing: 'border-box', transform: 'none' },
+          { opacity: 0, transform: 'translateY(4px)' },
+          { opacity: 1, transform: 'none' },
         ],
         { duration: FOLD_MS, easing: EASE },
       );
@@ -614,11 +594,19 @@ export class Treatments {
     ]);
   }
 
-  private mountPlaceholder(rec: TreatedRecord, contentHeight: number, land: boolean): void {
+  private mountPlaceholder(rec: TreatedRecord, contentHeight: number, land: boolean, margins: [number, number] = [0, 0]): void {
     const kind = this.placeholderFor(rec, contentHeight);
     const { host, root } = this.host(rec, kind);
     host.setAttribute('data-state', 'hidden');
-    if (contentHeight > 0) host.setAttribute('data-h', String(Math.round(contentHeight)));
+    if (contentHeight > 0) {
+      const h = Math.round(Math.min(contentHeight, STACK_CAP));
+      host.setAttribute('data-h', String(Math.round(contentHeight)));
+      host.setAttribute('data-m', `${margins[0]},${margins[1]}`);
+      host.setAttribute('data-fill', '');
+      host.style.setProperty('--bv-h', `${h}px`);
+      host.style.setProperty('--bv-mt', `${margins[0]}px`);
+      host.style.setProperty('--bv-mb', `${margins[1]}px`);
+    }
     let mark: Element | null;
     if (kind === 'stack') {
       const total = stackHeight(contentHeight);
