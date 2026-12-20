@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-theme="vellum">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bravest · Settings</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="dashboard.css">
+<script src="dashboard.js" defer></script>
+</head>
+<body>
+<div class="page" id="page">
+  <header class="masthead">
+    <span class="mast-logo" id="mast-logo"></span>
+    <div class="mast-text">
+      <h1>Bravest</h1>
+      <p class="muted" id="mast-sub">Your shield against junk posts.</p>
+    </div>
+  </header>
+
+  <nav class="snav" id="snav" aria-label="Sections">
+    <a href="#impact" data-sec="impact"><span class="ico" aria-hidden="true">★</span>Your impact</a>
+    <a href="#strict" data-sec="strict"><span class="ico" aria-hidden="true">◐</span>How strict</a>
+    <a href="#ai" data-sec="ai"><span class="ico" aria-hidden="true">✦</span>AI helper</a>
+    <a href="#look" data-sec="look"><span class="ico" aria-hidden="true">◑</span>Look &amp; feel</a>
+    <a href="#community" data-sec="community"><span class="ico" aria-hidden="true">♥</span>Help everyone</a>
+    <a href="#privacy" data-sec="privacy"><span class="ico" aria-hidden="true">⛨</span>Privacy</a>
+  </nav>
+
+  <main class="main">
+    <section class="sec" id="impact" aria-labelledby="h-impact">
+      <h2 id="h-impact">Your impact</h2>
+      <div class="card hero-card">
+        <div class="hero-row">
+          <div class="hero-main">
+            <div class="big mono" id="imp-total"><span class="skel" style="width:160px;height:64px"></span></div>
+            <p class="big-words" id="imp-total-words">junk posts kept out of your feeds</p>
+          </div>
+          <span class="hero-helmet" id="imp-helmet"></span>
+        </div>
+        <ul class="facts" id="imp-facts"></ul>
+      </div>
+
+      <div class="grid2">
+        <div class="card pad">
+          <h3>Where it came from</h3>
+          <p class="say" id="plat-say">&nbsp;</p>
+          <div class="plat-empty" id="plat-empty"></div>
+          <ol class="bars" id="plat-bars" aria-label="Junk kept out, by site"></ol>
+        </div>
+        <div class="card pad" id="acc-card">
+          <h3>Did Bravest get it right?</h3>
+          <div id="acc-view">
+            <p class="say" id="acc-say">&nbsp;</p>
+            <div class="acc-meter" id="acc-meter" hidden><span id="acc-fill"></span></div>
+            <p class="fine muted" id="acc-note"></p>
+            <button type="button" class="btn primary" id="audit-start">Check 5 random catches</button>
+          </div>
+          <div class="audit" id="audit" hidden aria-live="polite">
+            <div class="audit-top"><span class="muted" id="audit-step">1 of 5</span><span class="pips" id="audit-pips" aria-hidden="true"></span></div>
+            <div class="audit-item" id="audit-item">
+              <span class="audit-where" id="audit-where"></span>
+              <p class="audit-title" id="audit-title"></p>
+              <p class="audit-snippet" id="audit-snippet"></p>
+            </div>
+            <p class="audit-q">Is this junk?</p>
+            <div class="audit-actions">
+              <button type="button" class="btn" id="audit-no">No, it was fine</button>
+              <button type="button" class="btn crimson" id="audit-yes">Yes, junk</button>
+            </div>
+          </div>
+          <div class="audit-done" id="audit-done" hidden aria-live="polite">
+            <span class="done-helmet" id="done-helmet"></span>
+            <p class="done-title" id="done-title">Thanks!</p>
+            <p class="say" id="done-say"></p>
+            <button type="button" class="btn ghost sm" id="audit-again">Check 5 more</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pad" id="spend-card" hidden>
+        <h3>Your own key</h3>
+        <p class="say" id="spend-say"></p>
+        <p class="fine muted" id="spend-note"></p>
+      </div>
+
+      <div class="card pad">
+        <h3>Badges</h3>
+        <ul class="medals" id="medals" aria-label="Badges"></ul>
+      </div>
+    </section>
+
+    <section class="sec" id="strict" aria-labelledby="h-strict">
+      <h2 id="h-strict">How strict</h2>
+      <p class="lead muted">What should Bravest do with junk?</p>
+      <div class="choices three" id="mode-cards" role="radiogroup" aria-label="What to do with junk"></div>
+      <h3 class="sub-h">How picky?</h3>
+      <div class="choices three compact" id="pick-cards" role="radiogroup" aria-label="How picky"></div>
+      <div class="card pad toggle-line">
+        <span class="tl-text"><b id="aio-label">Fold Google's AI answers too</b><span class="muted">Those boxes at the top of Google.</span></span>
+        <button id="aio-toggle" class="switch sm" type="button" role="switch" aria-checked="false" aria-labelledby="aio-label"><span class="knob" aria-hidden="true"></span></button>
+      </div>
+    </section>
+
+    <section class="sec" id="ai" aria-labelledby="h-ai">
+      <h2 id="h-ai">AI helper</h2>
+      <p class="lead muted">Rules catch the obvious junk. A small AI double-checks the tricky ones.</p>
+      <p class="ai-now" id="ai-now"><span class="dot" id="ai-now-dot" data-tone="wait" aria-hidden="true"></span><span id="ai-now-text">Checking…</span></p>
+      <div class="card ai-main" id="ai-main" aria-live="polite">
+        <div class="ai-pic" id="ai-pic" aria-hidden="true"></div>
+        <div class="ai-body">
+          <h3 class="ai-title" id="ai-title">Looking for the best AI helper…</h3>
+          <p class="say" id="ai-say">&nbsp;</p>
+          <p class="fix" id="ai-fix" hidden></p>
+          <div class="install" id="install" hidden>
+            <div class="seg" id="os-seg" role="radiogroup" aria-label="Your computer">
+              <input type="radio" name="os" id="os-mac" value="mac"><label for="os-mac">Mac</label>
+              <input type="radio" name="os" id="os-windows" value="windows"><label for="os-windows">Windows</label>
+              <input type="radio" name="os" id="os-linux" value="linux"><label for="os-linux">Linux</label>
+            </div>
+            <p class="muted small" id="install-how">Paste this into Terminal and press Return:</p>
+            <div class="codebox"><code class="mono" id="setup-cmd"></code><button type="button" class="btn sm" id="setup-copy" hidden>Copy</button></div>
+            <p class="watch" id="install-watch" hidden><span class="dot" data-tone="wait" aria-hidden="true"></span>Waiting for it to finish… this page checks by itself.</p>
+          </div>
+          <div class="ai-actions">
+            <a class="btn ghost" id="setup-download" href="#" target="_blank" rel="noopener" hidden>Download instead</a>
+            <button type="button" class="btn primary big" id="ai-go" disabled>Use it</button>
+          </div>
+          <p class="fine msg" id="ai-msg" role="status"></p>
+        </div>
+      </div>
+
+      <details class="card adv" id="advanced">
+        <summary><span>Other options</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="adv-body" id="adv-body">
+          <div class="adv-block" id="prompt-block">
+            <h4>Tell the AI what you like</h4>
+            <p class="muted">Plain words. The built-in safety rules and answer format stay the same.</p>
+            <div class="chipset" id="prompt-chips" role="group" aria-label="Examples"></div>
+            <div class="ta-wrap">
+              <textarea class="input" id="prompt" rows="3" maxlength="1000" placeholder="I like crypto news, don't hide it" aria-describedby="prompt-count"></textarea>
+              <span class="counter mono" id="prompt-count" aria-live="polite">0 / 1000</span>
+            </div>
+            <div class="row-end">
+              <button type="button" class="btn ghost sm" id="prompt-reset">Reset</button>
+              <button type="button" class="btn primary sm" id="prompt-save">Save</button>
+            </div>
+            <label class="lbl" for="prompt-sample">Try it on a sample post</label>
+            <textarea class="input" id="prompt-sample" rows="2">Bitcoin just broke a new high. Here's what the ETF flows actually show, with the raw numbers.</textarea>
+            <div class="row-end"><button type="button" class="btn sm" id="prompt-test">Test on this sample</button></div>
+            <div class="verdict" id="prompt-out" role="status" hidden></div>
+          </div>
+          <div class="adv-block" id="advanced-engines"></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="sec" id="look" aria-labelledby="h-look">
+      <h2 id="h-look">Look &amp; feel</h2>
+      <h3 class="sub-h">Day or night</h3>
+      <div class="choices two" id="theme-cards" role="radiogroup" aria-label="Theme"></div>
+      <h3 class="sub-h">What covers the junk</h3>
+      <div class="choices three compact" id="cover-cards" role="radiogroup" aria-label="What covers the junk"></div>
+    </section>
+
+    <section class="sec" id="community" aria-labelledby="h-community">
+      <h2 id="h-community">Help everyone</h2>
+      <div class="grid2">
+        <form class="card pad form" id="report">
+          <h3>Tell us about a mistake</h3>
+          <select id="report-kind" class="input" aria-label="What kind">
+            <option value="false-positive">Bravest hid a real post</option>
+            <option value="slop-domain">This website is junk</option>
+            <option value="slop-channel">This channel or account is junk</option>
+          </select>
+          <label class="lbl" for="report-target" id="report-target-label">Link</label>
+          <input class="input mono" id="report-target" type="text" autocomplete="off" spellcheck="false" placeholder="https://…">
+          <label class="lbl" for="report-note">Note (optional)</label>
+          <textarea class="input" id="report-note" rows="2"></textarea>
+          <button type="submit" class="btn primary">Open on GitHub</button>
+          <p class="fine muted">Nothing is sent until you press Submit there.</p>
+        </form>
+        <div class="stack">
+          <div class="card pad">
+            <h3>Shared rules</h3>
+            <p class="say">Version <b class="mono" id="rules-version">…</b></p>
+            <div class="toggle-line bare">
+              <span class="tl-text"><b id="sync-label">Get new rules every day</b><span class="muted">Nothing about you is sent.</span></span>
+              <button id="sync-toggle" class="switch sm" type="button" role="switch" aria-checked="true" aria-labelledby="sync-label"><span class="knob" aria-hidden="true"></span></button>
+            </div>
+          </div>
+          <div class="duo">
+            <a class="btn" id="star" href="#" target="_blank" rel="noopener"><span class="gold" aria-hidden="true">★</span> Star</a>
+            <a class="btn" id="sponsor" href="#" target="_blank" rel="noopener"><span class="heart" aria-hidden="true">♥</span> Sponsor</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="privacy" aria-labelledby="h-privacy">
+      <h2 id="h-privacy">Privacy</h2>
+      <p class="card pad privacy-p">Everything Bravest learns stays on this device. There are no Bravest servers, no accounts and no tracking. Posts only leave your computer if you add your own AI key, and private sites like email and chat never do.</p>
+      <p class="foot muted"><span class="mono" id="version">v0.0.0</span> · <a id="privacy-link" href="#" target="_blank" rel="noopener">Full privacy policy</a></p>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+</body>
+</html>

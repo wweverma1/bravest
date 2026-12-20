@@ -1,4 +1,5 @@
 import popupHtml from '../../src/popup/popup.html?raw';
+import dashboardHtml from '../../src/dashboard/dashboard.html?raw';
 import { JSDOM } from 'jsdom';
 
 const GLOBALS = [
@@ -7,12 +8,14 @@ const GLOBALS = [
 ] as const;
 
 export const POPUP_HTML = popupHtml;
+export const DASHBOARD_HTML = dashboardHtml;
 
-export function installDom(url = 'http://localhost/popup.html'): JSDOM {
-  const dom = new JSDOM(POPUP_HTML, { url, pretendToBeVisual: true });
+export function installDom(url = 'http://localhost/popup.html', html = POPUP_HTML): JSDOM {
+  const dom = new JSDOM(html, { url, pretendToBeVisual: true });
   const w = dom.window as unknown as Record<string, unknown>;
   w.matchMedia = (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} });
   w.open = () => null;
+  w.close = () => undefined;
   for (const k of GLOBALS) {
     Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true });
   }

@@ -46,6 +46,15 @@ export function openUrl(url: string): void {
   try { void chrome.tabs.create({ url }); } catch { window.open(url, '_blank', 'noopener'); }
 }
 
+export function extensionUrl(path: string): string {
+  if (isDemo()) return path;
+  try { return chrome.runtime.getURL(path); } catch { return path; }
+}
+
+export function openDashboard(hash = ''): void {
+  openUrl(extensionUrl('dashboard.html') + (hash ? `#${hash}` : ''));
+}
+
 export function requestOrigins(origins: string[]): Promise<boolean> {
   if (isDemo()) return Promise.resolve(true);
   try { return Promise.resolve(chrome.permissions.request({ origins })).catch(() => false); } catch { return Promise.resolve(false); }

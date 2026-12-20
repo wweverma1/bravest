@@ -54,3 +54,13 @@ export function siteKey(url: string | undefined): string | null {
   if (!u || !u.hostname) return null;
   return u.hostname.toLowerCase().replace(/^www\./, '');
 }
+
+export function originPattern(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    return `${u.origin}/*`;
+  } catch {
+    return null;
+  }
+}

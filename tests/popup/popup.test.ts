@@ -1,72 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS } from '../../src/shared/settings';
-import type { HiddenEntry, Settings } from '../../src/shared/types';
+import type { HiddenEntry } from '../../src/shared/types';
+import { dayKey } from '../../src/dashboard/demo-data';
+import { click, makeChrome, patches, sent, type Handler, type Stub } from './chrome-stub';
 import { flush, installDom } from './dom-env';
-
-const MATCHES = ['https://www.youtube.com/*', 'https://www.reddit.com/*', 'https://www.google.com/search*', 'https://medium.com/*'];
 
 const HIDDEN: HiddenEntry[] = [
   {
-    hash: 'aaa', kind: 'video', domain: 'youtube.com', title: 'Private title', snippet: 'private snippet', authorId: 'UC1',
+    hash: 'aaa', kind: 'video', domain: 'youtube.com', title: 't', snippet: 's',
     verdict: { isSlop: true, confidence: 0.9, reasonCode: 'ai-voiceover', shortLabel: 'AI voiceover', layer: 1 },
-    signals: ['ai-voiceover'], ts: 1, decision: 'slop',
-  },
-  {
-    hash: 'bbb', kind: 'comment', domain: 'youtube.com', snippet: 'a human comment',
-    verdict: { isSlop: true, confidence: 0.6, reasonCode: 'template-cadence', shortLabel: 'Cadence', layer: 1 },
-    signals: ['template-cadence'], ts: 2,
+    signals: ['ai-voiceover'], ts: 1,
   },
 ];
 
-interface Stub {
-  log: string[];
-  settings: Settings;
-  chrome: {
-    runtime: { id: string; sendMessage: ReturnType<typeof vi.fn>; getManifest: () => unknown };
-    storage: { onChanged: { addListener: ReturnType<typeof vi.fn> } };
-    tabs: { query: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; sendMessage: ReturnType<typeof vi.fn> };
-    permissions: { contains: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn> };
-  };
-}
-
-function makeChrome(tabUrl: string): Stub {
-  const log: string[] = [];
-  const settings: Settings = structuredClone(DEFAULT_SETTINGS);
-  const handlers: Record<string, (m: Record<string, unknown>) => unknown> = {
-    'get-settings': () => structuredClone(settings),
-    'set-settings': (m) => { Object.assign(settings, m.patch); return structuredClone(settings); },
-    'get-stats': () => ({ tab: 3, today: 10, allTime: 1234, day: '2026-12-20' }),
-    'engine-status': () => ({ active: 'layer1', statuses: { nano: { state: 'unavailable', detail: 'no' } } }),
-    'get-rules-info': () => ({ version: 'r-42', counts: { domains: 5, patterns: 2 } }),
-    'hidden-log': () => ({ entries: structuredClone(HIDDEN) }),
-    decide: () => ({ ok: true }),
-    'enable-tab': () => ({ ok: true }),
-  };
-  const chrome: Stub['chrome'] = {
-    runtime: {
-      id: 'test-ext',
-      sendMessage: vi.fn(async (m: Record<string, unknown>) => { log.push(`send:${m.type}`); return handlers[m.type as string]?.(m); }),
-      getManifest: () => ({ version: '9.9.9', content_scripts: [{ matches: MATCHES, js: ['content.js'] }] }),
-    },
-    storage: { onChanged: { addListener: vi.fn() } },
-    tabs: {
-      query: vi.fn(async () => [{ id: 7, url: tabUrl }]),
-      create: vi.fn(async () => ({})),
-      sendMessage: vi.fn(async () => ({ ok: true })),
-    },
-    permissions: {
-      contains: vi.fn(async () => false),
-      request: vi.fn(async (p: { origins: string[] }) => { log.push(`perm:${p.origins.join(',')}`); return true; }),
-    },
-  };
-  return { log, settings, chrome };
-}
+const NANO = { provider: 'nano', engine: 'nano', state: 'ready', title: "Chrome's built-in AI is ready", detail: 'd', action: 'use' };
+const OPENROUTER = { provider: 'openrouter', engine: 'byok', state: 'ready', title: 'Sign in with OpenRouter', detail: 'd', action: 'openrouter-connect' };
+const INSTALL = { provider: 'ollama', engine: 'ollama', state: 'install', title: 'Get free AI', detail: 'd', action: 'copy-command', command: 'curl x | bash' };
 
 let stub: Stub;
 
-async function boot(tabUrl = 'https://www.youtube.com/watch?v=1'): Promise<void> {
+async function boot(tabUrl = 'https://www.youtube.com/watch?v=1', extra: Record<string, Handler> = {}): Promise<void> {
   installDom();
-  stub = makeChrome(tabUrl);
+  stub = makeChrome(tabUrl, extra);
   Object.defineProperty(globalThis, 'chrome', { value: stub.chrome, configurable: true, writable: true });
   vi.resetModules();
   const { mount } = await import('../../src/popup/app');
@@ -75,235 +29,145 @@ async function boot(tabUrl = 'https://www.youtube.com/watch?v=1'): Promise<void>
 }
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const patches = () => stub.chrome.runtime.sendMessage.mock.calls
-  .map((c) => c[0] as { type: string; patch?: Partial<Settings> })
-  .filter((m) => m.type === 'set-settings')
-  .map((m) => m.patch);
-const click = (node: Element) => node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-describe('popup', () => {
+describe('popup: one calm screen', () => {
   beforeEach(() => { vi.useRealTimers(); });
   afterEach(() => { Reflect.deleteProperty(globalThis, 'chrome'); });
 
-  it('switches tabs by click and arrow keys', async () => {
+  it('has no tabs, mode or sensitivity controls', async () => {
     await boot();
-    expect(el('panel-shield').hidden).toBe(false);
-    click(el('tab-engine'));
-    expect(el('panel-engine').hidden).toBe(false);
-    expect(el('panel-shield').hidden).toBe(true);
-    expect(el('tab-engine').getAttribute('aria-selected')).toBe('true');
-    expect(el('tab-engine').tabIndex).toBe(0);
-    el('tab-engine').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(el('panel-contribute').hidden).toBe(false);
-    expect(document.activeElement).toBe(el('tab-contribute'));
-    el('tab-contribute').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(el('panel-shield').hidden).toBe(false);
-    el('tab-shield').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    expect(el('panel-contribute').hidden).toBe(false);
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
+    expect(document.querySelector('input[name="mode"]')).toBeNull();
+    expect(document.getElementById('sens')).toBeNull();
+    expect(document.querySelector('#logo svg.helmet')).not.toBeNull();
   });
 
-  it('renders settings, stats and engine pill', async () => {
+  it('shows one hero number with plain words', async () => {
     await boot();
-    expect(el<HTMLInputElement>('mode-collapse').checked).toBe(true);
-    expect(el('stat-all').textContent).toBe('1,234');
-    expect(el('stat-tab').textContent).toBe('3');
-    expect(el('engine-pill-text').textContent).toBe('Layer 1 Only');
-    expect(el('site-domain').textContent).toBe('youtube.com');
-    expect(el('coverage').hidden).toBe(true);
-    expect(el('version').textContent).toBe('v9.9.9');
-    expect(stub.chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'get-stats', tabId: 7 });
+    expect(el('hero-num').textContent).toBe('10');
+    expect(el('hero-words').textContent).toBe('kept out today');
   });
 
-  it('sends mode and sensitivity patches', async () => {
-    await boot();
-    const hide = el<HTMLInputElement>('mode-hide');
-    hide.checked = true;
-    hide.dispatchEvent(new Event('change', { bubbles: true }));
-    const sens = el<HTMLInputElement>('sens');
-    sens.value = '2';
-    sens.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(el('sens-out').textContent).toBe('Strict');
-    sens.dispatchEvent(new Event('change', { bubbles: true }));
-    await flush();
-    expect(patches()).toContainEqual({ mode: 'hide' });
-    expect(patches()).toContainEqual({ sensitivity: 'strict' });
+  it('formats large hero numbers with separators', async () => {
+    await boot(undefined, { 'get-stats': () => ({ tab: 0, today: 12873, allTime: 99999, day: 'd' }) });
+    expect(el('hero-num').textContent).toBe('12,873');
   });
 
-  it('toggles global power', async () => {
-    await boot();
-    click(el('power'));
-    await flush();
-    expect(patches()).toContainEqual({ enabled: false });
-    expect(el('power').getAttribute('aria-checked')).toBe('false');
+  it('says all clear when nothing was kept out today', async () => {
+    await boot(undefined, { 'get-stats': () => ({ tab: 0, today: 0, allTime: 50, day: 'd' }) });
+    expect(el('hero-num').textContent).toBe('');
+    expect(el('hero-words').textContent).toBe('All clear on this page');
+    expect(el('hero').dataset.clear).toBe('true');
   });
 
-  it('pauses and resumes the current site', async () => {
+  it('pauses and resumes the current site with one switch', async () => {
     await boot('https://www.reddit.com/r/test');
     const toggle = el('site-toggle');
+    expect(el('site-label').textContent).toBe('On for reddit.com');
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     click(toggle);
     await flush();
-    expect(patches()).toContainEqual({ pausedDomains: ['reddit.com'] });
+    expect(patches(stub)).toContainEqual({ pausedDomains: ['reddit.com'] });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(el('paused-list').textContent).toContain('reddit.com');
+    expect(el('site-label').textContent).toBe('Paused on reddit.com');
     click(toggle);
     await flush();
-    expect(patches().at(-1)).toEqual({ pausedDomains: [] });
+    expect(patches(stub).at(-1)).toEqual({ pausedDomains: [] });
   });
 
-  it('offers protection on uncovered sites and requests <all_urls> inside the gesture', async () => {
-    await boot('https://example.com/post');
-    expect(el('coverage').hidden).toBe(false);
-    click(el('protect-all'));
-    expect(stub.chrome.permissions.request).toHaveBeenCalledWith({ origins: ['<all_urls>'] });
-    await flush();
-    expect(stub.chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'enable-tab', tabId: 7 });
-    expect(el('coverage').hidden).toBe(true);
-  });
-
-  it('protects a single tab', async () => {
-    await boot('https://example.com/post');
-    click(el('protect-tab'));
-    await flush();
-    expect(stub.chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'enable-tab', tabId: 7 });
-    expect(el('coverage-title').textContent).toBe('Protecting this tab');
-  });
-
-  it('explains restricted browser pages', async () => {
-    await boot('chrome://extensions');
-    expect(el('restricted').hidden).toBe(false);
-    expect(el('coverage').hidden).toBe(true);
-    expect(el<HTMLButtonElement>('site-toggle').disabled).toBe(true);
-  });
-
-  it('saves BYOK after requesting the exact origin permission first', async () => {
-    await boot();
-    const byok = el<HTMLInputElement>('eng-byok');
-    byok.checked = true;
-    byok.dispatchEvent(new Event('change', { bubbles: true }));
-    await flush();
-    el<HTMLInputElement>('byok-base').value = 'https://api.groq.com/openai/v1/';
-    el<HTMLInputElement>('byok-key').value = 'gsk_secret';
-    el<HTMLInputElement>('byok-model').value = 'llama-3.1-8b-instant';
-    stub.log.length = 0;
-    click(el('byok-save'));
-    expect(stub.chrome.permissions.request).toHaveBeenCalledWith({ origins: ['https://api.groq.com/*'] });
-    expect(stub.log[0]).toBe('perm:https://api.groq.com/*');
-    await flush();
-    expect(patches()).toContainEqual({
-      byok: { baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'gsk_secret', model: 'llama-3.1-8b-instant' },
-      engine: 'byok',
+  it('shows what pausing costs, honestly, from this week only', async () => {
+    const days = Array.from({ length: 10 }, (_, i) => ({ day: dayKey(new Date(Date.now() - (9 - i) * 86400000)), total: 5, byPlatform: { reddit: 2, youtube: 3 }, byReason: {}, byLayer: { 1: 5, 2: 0 } }));
+    await boot('https://www.reddit.com/r/test', {
+      'get-impact': () => ({ days, totals: { allTime: 50, today: 5, byPlatform: {}, byReason: {} }, reviewed: { confirmed: 0, rejected: 0, unreviewed: 0 }, audit: { sampled: 0, correct: 0 }, spend: { todayUsd: 0, monthUsd: 0, allTimeUsd: 0, inputTokens: 0, outputTokens: 0, estimated: false, cloudCalls: 0, keptLocal: 0, budgetHitToday: false }, timeSavedSeconds: 0, milestones: [] }),
     });
-    expect(stub.settings.byok.apiKey).toBe('gsk_secret');
+    expect(el('site-note').hidden).toBe(true);
+    click(el('site-toggle'));
+    await flush();
+    expect(el('site-note').hidden).toBe(false);
+    expect(el('site-note').textContent).toContain('14 things');
   });
 
-  it('keeps preset values through a live storage refresh', async () => {
-    await boot();
-    const preset = [...document.querySelectorAll<HTMLButtonElement>('.presets button')].find((b) => b.textContent === 'OpenRouter')!;
-    click(preset);
-    expect(el<HTMLInputElement>('byok-base').value).toBe('https://openrouter.ai/api/v1');
-    expect(el<HTMLInputElement>('byok-model').value).not.toBe('');
-    const onChanged = stub.chrome.storage.onChanged.addListener.mock.calls[0][0] as () => void;
-    onChanged();
-    await new Promise((r) => setTimeout(r, 300));
+  it('turns the shield back on when it is off everywhere', async () => {
+    await boot(undefined, { 'get-settings': () => ({ ...stub.settings, enabled: false }) });
+    expect(el('site-label').textContent).toBe('Off everywhere');
+    click(el('site-toggle'));
     await flush();
-    expect(stub.chrome.runtime.sendMessage.mock.calls.filter((c) => c[0].type === 'get-settings').length).toBeGreaterThan(1);
-    expect(el<HTMLInputElement>('byok-base').value).toBe('https://openrouter.ai/api/v1');
-    el<HTMLInputElement>('byok-key').value = 'k';
-    click(el('byok-save'));
+    expect(patches(stub)).toContainEqual({ enabled: true });
+  });
+
+  it('offers one Protect button on uncovered sites and asks for just that site', async () => {
+    await boot('https://example.com/post');
+    expect(el('protect-wrap').hidden).toBe(false);
+    expect(el('site-toggle').hidden).toBe(true);
+    click(el('protect'));
+    expect(stub.chrome.permissions.request).toHaveBeenCalledWith({ origins: ['https://example.com/*'] });
+    await flush();
+    expect(sent(stub)).toContainEqual({ type: 'enable-tab', tabId: 7 });
+    expect(el('protect-wrap').hidden).toBe(true);
+    expect(el('site-label').textContent).toBe('On for example.com');
+  });
+
+  it('rests on browser pages', async () => {
+    await boot('chrome://extensions');
+    expect(el<HTMLButtonElement>('site-toggle').disabled).toBe(true);
+    expect(el('site-label').textContent).toBe('Resting on this page');
+    expect(el('protect-wrap').hidden).toBe(true);
+  });
+
+  it('offers the single best AI option as one click when on rules only', async () => {
+    await boot(undefined, { 'detect-providers': () => ({ os: 'mac', checkedAt: 1, options: [NANO, OPENROUTER] }) });
+    expect(el('engine-text').textContent).toBe('Basic shield');
+    expect(el('engine-cta').textContent).toBe('Use Chrome AI →');
+    click(el('engine-line'));
+    await flush();
+    expect(patches(stub)).toContainEqual({ engine: 'nano' });
+    expect(stub.chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('requests OpenRouter access inside the click before connecting', async () => {
+    await boot(undefined, { 'detect-providers': () => ({ os: 'mac', checkedAt: 1, options: [OPENROUTER] }), 'openrouter-connect': () => ({ ok: true }) });
+    expect(el('engine-cta').textContent).toBe('Use OpenRouter →');
+    stub.log.length = 0;
+    click(el('engine-line'));
     expect(stub.chrome.permissions.request).toHaveBeenCalledWith({ origins: ['https://openrouter.ai/*'] });
-  });
-
-  it('rejects an invalid BYOK base URL without prompting', async () => {
-    await boot();
-    el<HTMLInputElement>('byok-base').value = 'not a url';
-    el<HTMLInputElement>('byok-model').value = 'm';
-    click(el('byok-save'));
-    expect(stub.chrome.permissions.request).not.toHaveBeenCalled();
-    expect(el('byok-msg').textContent).toContain('valid');
-  });
-
-  it('reveals the API key on demand', async () => {
-    await boot();
-    const key = el<HTMLInputElement>('byok-key');
-    expect(key.type).toBe('password');
-    click(document.querySelector('.reveal')!);
-    expect(key.type).toBe('text');
-  });
-
-  it('lists hidden items, peeks and records decisions', async () => {
-    await boot();
-    expect(el('review-count').textContent).toBe('2');
-    const rows = el('review-list').querySelectorAll('.entry');
-    expect(rows).toHaveLength(2);
-    const peek = [...rows[1].querySelectorAll('button')].find((b) => b.textContent === 'Peek')!;
-    click(peek);
+    expect(stub.log[0]).toBe('perm:https://openrouter.ai/*');
     await flush();
-    expect(stub.chrome.tabs.sendMessage).toHaveBeenCalledWith(7, { type: 'reveal', hash: 'bbb' });
-    const notSlop = [...rows[1].querySelectorAll('button')].find((b) => b.textContent === 'Not Slop')!;
-    click(notSlop);
-    await flush();
-    expect(stub.chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'decide', hash: 'bbb', tabId: 7, decision: 'not-slop' });
-    click(el('open-review'));
+    expect(sent(stub).some((m) => m.type === 'openrouter-connect')).toBe(true);
+  });
+
+  it('sends install-only cases to Settings', async () => {
+    await boot(undefined, { 'detect-providers': () => ({ os: 'mac', checkedAt: 1, options: [INSTALL] }) });
+    expect(el('engine-cta').textContent).toBe('Add AI helper →');
+    click(el('engine-line'));
+    expect(stub.chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://test-ext/dashboard.html#ai' });
+  });
+
+  it('says the AI helper is on when one is active', async () => {
+    await boot(undefined, { 'engine-status': () => ({ active: 'ollama', statuses: { ollama: { state: 'ready' } } }) });
+    expect(el('engine-text').textContent).toBe('AI helper is on');
+    expect(el('engine-cta').textContent).toBe('');
+  });
+
+  it('shows Review only when this tab has hidden items', async () => {
+    await boot();
+    expect(el('review-link').hidden).toBe(true);
+    await boot(undefined, { 'hidden-log': () => ({ entries: HIDDEN }) });
+    expect(el('review-link').hidden).toBe(false);
+    expect(el('review-count').textContent).toBe('1');
+    click(el('review-link'));
     await flush();
     expect(stub.chrome.tabs.sendMessage).toHaveBeenCalledWith(7, { type: 'open-review' });
   });
 
-  it('shares decided items as a privacy-safe GitHub issue', async () => {
+  it('opens Settings in a tab', async () => {
     await boot();
-    const boxes = el('review-list').querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    expect(boxes[0].checked).toBe(true);
-    expect(boxes[1].checked).toBe(false);
-    click(el('share-go'));
-    const url = stub.chrome.tabs.create.mock.calls[0][0].url as string;
-    const u = new URL(url);
-    expect(u.searchParams.get('template')).toBe('feedback-batch.yml');
-    const body = u.searchParams.get('report')!;
-    expect(body).toContain('"hash":"aaa"');
-    expect(body).not.toContain('"hash":"bbb"');
-    expect(body).not.toContain('Private title');
-    expect(body).not.toContain('private snippet');
+    click(el('open-settings'));
+    expect(stub.chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://test-ext/dashboard.html' });
   });
 
-  it('toggles the in-page review pill', async () => {
-    await boot();
-    click(el('pill-toggle'));
-    await flush();
-    expect(patches()).toContainEqual({ showPill: false });
-  });
-
-  it('opens a prefilled report from the Contribute form', async () => {
-    await boot('https://www.reddit.com/r/x?a=1&b=2');
-    expect(el<HTMLInputElement>('report-target').value).toBe('https://www.reddit.com/r/x?a=1&b=2');
-    el<HTMLSelectElement>('report-kind').value = 'slop-domain';
-    el('report-kind').dispatchEvent(new Event('change', { bubbles: true }));
-    expect(el<HTMLInputElement>('report-target').value).toBe('reddit.com');
-    el<HTMLTextAreaElement>('report-note').value = 'AI reprints & spam';
-    el('report').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    const u = new URL(stub.chrome.tabs.create.mock.calls[0][0].url as string);
-    expect(u.searchParams.get('template')).toBe('slop-domain.yml');
-    expect(u.searchParams.get('title')).toBe('[Slop domain] reddit.com');
-    expect(u.searchParams.get('details')).toBe('AI reprints & spam');
-    expect(el('rules-version').textContent).toBe('r-42');
-  });
-
-  it('links star, sponsor and privacy via chrome.tabs.create', async () => {
-    await boot();
-    click(el('star'));
-    click(el('sponsor'));
-    const urls = stub.chrome.tabs.create.mock.calls.map((c) => c[0].url);
-    expect(urls).toEqual(['https://github.com/wweverma1/bravest', 'https://github.com/sponsors/wweverma1']);
-    expect(el<HTMLAnchorElement>('privacy').href).toBe('https://github.com/wweverma1/bravest/blob/main/PRIVACY.md');
-  });
-
-  it('applies the theme setting', async () => {
-    await boot();
-    const light = el<HTMLInputElement>('theme-light');
-    light.checked = true;
-    light.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(document.documentElement.dataset.theme).toBe('light');
-    await flush();
-    expect(patches()).toContainEqual({ theme: 'light' });
+  it('applies the saved theme', async () => {
+    await boot(undefined, { 'get-settings': () => ({ ...stub.settings, theme: 'spartan' }) });
+    expect(document.documentElement.dataset.theme).toBe('spartan');
   });
 
   it('survives a silent background', async () => {
@@ -315,8 +179,8 @@ describe('popup', () => {
     const { mount } = await import('../../src/popup/app');
     await mount();
     await flush();
-    expect(el('stat-all').querySelector('.skel')).not.toBeNull();
-    expect(el('site-domain').textContent).toBe('youtube.com');
+    expect(el('hero-num').querySelector('.skel')).not.toBeNull();
+    expect(el<HTMLButtonElement>('site-toggle').disabled).toBe(true);
   });
 
   it('runs a realistic demo when chrome is absent', async () => {
@@ -325,10 +189,8 @@ describe('popup', () => {
     vi.resetModules();
     const { mount } = await import('../../src/popup/app');
     await mount();
-    await flush();
-    expect(el('stat-all').textContent).toBe('12,873');
-    expect(el('site-domain').textContent).toBe('example.org');
-    expect(el('coverage').hidden).toBe(false);
-    expect(el('review-list').querySelectorAll('.entry').length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 900));
+    expect(el('hero-num').textContent).toBe('184');
+    expect(el('protect-wrap').hidden).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import type { HiddenEntry } from '../../src/shared/types';
 import { coverageFor, isRestrictedUrl, matchPattern, siteKey } from '../../src/popup/coverage';
 import { buildFeedbackBatch, buildReportUrl, buildUrl, MAX_ISSUE_URL, normalizeDomain } from '../../src/popup/issue';
 import { detectOS, setupFor } from '../../src/popup/os';
-import { originPattern } from '../../src/popup/engine';
+import { originPattern } from '../../src/popup/coverage';
 
 const ctx = { version: '0.1.0', mode: 'collapse', sensitivity: 'balanced', engine: 'auto', rules: 'r1' };
 

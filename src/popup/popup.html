@@ -1,195 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="vellum">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <title>Bravest</title>
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="popup.css">
 <script src="popup.js" defer></script>
 </head>
 <body>
-<div class="app" id="app">
+<main class="pop" id="app">
   <header class="top">
-    <img class="logo" src="assets/logo.svg" alt="" width="30" height="30">
-    <div class="brand">
-      <span class="name">Bravest</span>
-      <span class="tagline" id="power-state">Shield on</span>
-    </div>
-    <button id="power" class="power" type="button" role="switch" aria-checked="true" aria-label="Bravest protection" title="Turn Bravest on or off everywhere">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.6 6.6a7.5 7.5 0 1 0 10.8 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    </button>
+    <span class="logo" id="logo"></span>
+    <span class="name">Bravest</span>
+    <a class="link quiet settings" id="open-settings" href="dashboard.html" target="_blank" rel="noopener">Settings</a>
   </header>
 
-  <div class="tabs" role="tablist" aria-label="Bravest sections">
-    <button type="button" role="tab" id="tab-shield" aria-controls="panel-shield" aria-selected="true">Shield</button>
-    <button type="button" role="tab" id="tab-engine" aria-controls="panel-engine" aria-selected="false" tabindex="-1">Engine</button>
-    <button type="button" role="tab" id="tab-contribute" aria-controls="panel-contribute" aria-selected="false" tabindex="-1">Contribute</button>
-    <span class="tab-ink" aria-hidden="true"></span>
-  </div>
+  <section class="hero" id="hero" aria-live="polite">
+    <div class="hero-num mono" id="hero-num"><span class="skel hero-skel"></span></div>
+    <p class="hero-words" id="hero-words">&nbsp;</p>
+  </section>
 
-  <main class="panels">
-    <section class="panel" role="tabpanel" id="panel-shield" aria-labelledby="tab-shield" tabindex="0">
-      <div class="card site" id="site">
-        <span class="site-mark" id="site-mark" aria-hidden="true">·</span>
-        <div class="site-text">
-          <span class="site-domain mono" id="site-domain"><span class="skel w-40"></span></span>
-          <span class="site-status" id="site-status">Checking this page…</span>
-        </div>
-        <button id="site-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="site-toggle-label site-domain" disabled>
-          <span class="switch-label" id="site-toggle-label">Active</span><span class="knob" aria-hidden="true"></span>
-        </button>
-      </div>
-
-      <div class="card notice" id="coverage" hidden>
-        <p class="notice-title" id="coverage-title">Bravest isn't running here</p>
-        <p class="notice-text" id="coverage-text">This site isn't one of the built-in six. Protect just this tab, or let Bravest filter every website.</p>
-        <div class="row gap">
-          <button type="button" class="btn" id="protect-tab">Protect this tab</button>
-          <button type="button" class="btn primary" id="protect-all">Protect all websites</button>
-        </div>
-      </div>
-
-      <div class="card notice muted-notice" id="restricted" hidden>
-        <p class="notice-title">Nothing to filter on this page</p>
-        <p class="notice-text">Browser pages (settings, new tab, extension stores) are off-limits to every extension. Open a website and Bravest will get to work.</p>
-      </div>
-
-      <fieldset class="field">
-        <legend class="label">Mode</legend>
-        <div class="seg" id="mode-seg">
-          <input type="radio" name="mode" id="mode-off" value="off"><label for="mode-off">Off</label>
-          <input type="radio" name="mode" id="mode-dim" value="dim"><label for="mode-dim">Dim</label>
-          <input type="radio" name="mode" id="mode-collapse" value="collapse"><label for="mode-collapse">Collapse</label>
-          <input type="radio" name="mode" id="mode-hide" value="hide"><label for="mode-hide">Hide</label>
-        </div>
-        <p class="hint" id="mode-hint">&nbsp;</p>
-      </fieldset>
-
-      <div class="field">
-        <div class="row between">
-          <label class="label" for="sens">Sensitivity</label>
-          <output class="mono out" id="sens-out" for="sens">Balanced</output>
-        </div>
-        <input type="range" id="sens" class="range" min="0" max="2" step="1" value="1" aria-valuetext="Balanced">
-        <div class="ticks" aria-hidden="true"><span>Chill</span><span>Balanced</span><span>Strict</span></div>
-      </div>
-
-      <div class="stats">
-        <div class="stat"><span class="num mono" id="stat-tab"><span class="skel w-24"></span></span><span class="stat-label">Blocked on this tab</span></div>
-        <div class="stat"><span class="num mono" id="stat-today"><span class="skel w-24"></span></span><span class="stat-label">Blocked today</span></div>
-        <div class="stat"><span class="num mono" id="stat-all"><span class="skel w-32"></span></span><span class="stat-label">All time</span></div>
-      </div>
-
-      <div class="row between engine-row">
-        <span class="label">Engine</span>
-        <button type="button" class="pill mono" id="engine-pill" title="Open engine settings">
-          <span class="dot" data-tone="wait" aria-hidden="true"></span><span id="engine-pill-text">Checking…</span>
-        </button>
-      </div>
-
-      <details class="card drawer" id="review">
-        <summary><span>Review hidden on this page</span><span class="count mono" id="review-count">0</span></summary>
-        <div class="drawer-body">
-          <p class="hint">Peek at what Bravest hid, correct mistakes, and share your calls so the community rules get better for everyone.</p>
-          <div class="row between">
-            <button type="button" class="btn ghost sm" id="open-review">Open review panel on page</button>
-            <button type="button" class="linkish sm" id="select-all">Select all</button>
-          </div>
-          <ul class="entries" id="review-list" aria-label="Hidden items"></ul>
-          <p class="empty" id="review-empty" hidden>Nothing hidden on this page yet.</p>
-          <div class="share" id="share">
-            <label class="check"><input type="checkbox" id="share-text"> <span>Include text snippets (may contain personal info)</span></label>
-            <p class="fine">Shared by default: domain, channel id, signals, rule ids and your decision. No page text, no URLs, no account data.</p>
-            <div class="row gap">
-              <button type="button" class="btn primary sm" id="share-go">Share with community</button>
-              <button type="button" class="btn ghost sm" id="share-copy">Copy JSON</button>
-            </div>
-            <p class="fine status" id="share-status" role="status"></p>
-          </div>
-          <div class="row between pill-row">
-            <span class="label-sm" id="pill-label">Show review pill on pages</span>
-            <button id="pill-toggle" class="switch sm" type="button" role="switch" aria-checked="true" aria-labelledby="pill-label"><span class="knob" aria-hidden="true"></span></button>
-          </div>
-        </div>
-      </details>
-
-      <details class="card drawer" id="paused">
-        <summary><span>Paused sites</span><span class="count mono" id="paused-count">0</span></summary>
-        <div class="drawer-body">
-          <ul class="chips" id="paused-list" aria-label="Paused sites"></ul>
-          <p class="empty" id="paused-empty">No paused sites. Use the switch above to pause Bravest on a site.</p>
-        </div>
-      </details>
-    </section>
-
-    <section class="panel" role="tabpanel" id="panel-engine" aria-labelledby="tab-engine" tabindex="0" hidden>
-      <p class="hint lead">Layer 1 rules always run. Pick an AI engine for the borderline calls. Everything runs on your device unless you choose BYOK.</p>
-      <fieldset class="engines" id="engines">
-        <legend class="sr-only">AI engine</legend>
-      </fieldset>
-
-      <div class="card setup" id="setup">
-        <div class="row between">
-          <p class="notice-title">Local AI setup</p>
-          <div class="seg seg-sm" id="os-seg">
-            <input type="radio" name="os" id="os-windows" value="windows"><label for="os-windows">Windows</label>
-            <input type="radio" name="os" id="os-mac" value="mac"><label for="os-mac">macOS</label>
-            <input type="radio" name="os" id="os-linux" value="linux"><label for="os-linux">Linux</label>
-          </div>
-        </div>
-        <p class="notice-text" id="setup-text">Installs a small local model, allows Bravest to talk to it, and prints READY. Bravest connects automatically.</p>
-        <div class="codebox">
-          <code class="mono" id="setup-cmd"></code>
-          <button type="button" class="btn sm" id="setup-copy">Copy</button>
-        </div>
-        <a class="btn ghost sm block" id="setup-download" href="#" target="_blank" rel="noopener">Download script</a>
-      </div>
-    </section>
-
-    <section class="panel" role="tabpanel" id="panel-contribute" aria-labelledby="tab-contribute" tabindex="0" hidden>
-      <div class="card">
-        <div class="row between">
-          <span class="label">Community rules</span>
-          <span class="pill mono" id="rules-version"><span class="skel w-32"></span></span>
-        </div>
-        <ul class="counts" id="rules-counts" aria-label="Rule counts"></ul>
-        <div class="row between">
-          <span class="label-sm" id="sync-label">Auto-update community rules</span>
-          <button id="sync-toggle" class="switch sm" type="button" role="switch" aria-checked="true" aria-labelledby="sync-label"><span class="knob" aria-hidden="true"></span></button>
-        </div>
-        <p class="fine">Once a day Bravest downloads a public rules file from GitHub. Nothing about you is sent.</p>
-      </div>
-
-      <form class="card form" id="report">
-        <label class="label" for="report-kind">Help tune the filters</label>
-        <select id="report-kind" class="input">
-          <option value="false-positive">Report false positive</option>
-          <option value="slop-domain">Submit slop domain</option>
-          <option value="slop-channel">Submit slop channel</option>
-        </select>
-        <label class="label-sm" for="report-target" id="report-target-label">Page or item URL</label>
-        <input class="input mono" id="report-target" type="text" autocomplete="off" spellcheck="false">
-        <label class="label-sm" for="report-note">Note (optional)</label>
-        <textarea class="input" id="report-note" rows="2" placeholder="What did Bravest get wrong, or why is this slop?"></textarea>
-        <button type="submit" class="btn primary block">Open prefilled issue on GitHub</button>
-        <p class="fine">Opens GitHub in a new tab. Nothing is sent until you press Submit there.</p>
-      </form>
-
-      <a class="btn star block" id="star" href="#" target="_blank" rel="noopener"><span aria-hidden="true">★</span> Star / Contribute on GitHub</a>
-      <a class="btn sponsor block" id="sponsor" href="#" target="_blank" rel="noopener"><span class="heart" aria-hidden="true">♥</span> Sponsor on GitHub</a>
-    </section>
-  </main>
-
-  <footer class="foot">
-    <span class="mono fine" id="version">v0.0.0</span>
-    <a class="fine" id="privacy" href="#" target="_blank" rel="noopener">Privacy</a>
-    <div class="seg seg-xs" id="theme-seg" role="radiogroup" aria-label="Theme">
-      <input type="radio" name="theme" id="theme-system" value="system"><label for="theme-system" title="Match system">Auto</label>
-      <input type="radio" name="theme" id="theme-dark" value="dark"><label for="theme-dark" title="Dark">Dark</label>
-      <input type="radio" name="theme" id="theme-light" value="light"><label for="theme-light" title="Light">Light</label>
+  <section class="card site" id="site">
+    <button id="site-toggle" class="switch site-switch" type="button" role="switch" aria-checked="true" disabled>
+      <span class="site-text">
+        <span class="site-label" id="site-label">Checking this page…</span>
+        <span class="site-sub" id="site-sub"></span>
+      </span>
+      <span class="knob" aria-hidden="true"></span>
+    </button>
+    <div class="protect" id="protect-wrap" hidden>
+      <p class="protect-text" id="protect-text">Bravest doesn't watch this site yet.</p>
+      <button type="button" class="btn crimson block" id="protect">Protect this site</button>
     </div>
-  </footer>
-</div>
+    <p class="site-note" id="site-note" role="status" hidden></p>
+  </section>
+
+  <nav class="lines" aria-label="More">
+    <a class="line" id="engine-line" href="dashboard.html#ai" target="_blank" rel="noopener">
+      <span class="dot" data-tone="wait" aria-hidden="true"></span>
+      <span class="line-text" id="engine-text">Checking engine…</span>
+      <span class="line-cta" id="engine-cta"></span>
+    </a>
+    <button type="button" class="line" id="review-link" hidden>
+      <span class="count mono" id="review-count">0</span>
+      <span class="line-text">Review what was hidden</span>
+      <span class="line-cta" aria-hidden="true">→</span>
+    </button>
+  </nav>
+</main>
 </body>
 </html>
