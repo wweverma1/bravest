@@ -577,7 +577,7 @@ export class Engine {
             if (!v || typeof v !== 'object') continue;
             const it = group[i].item;
             const words = (it.title || it.text || '').replace(/\s+/g, ' ').trim();
-            this.lastAi = { text: words.slice(0, 60), ms: Math.round(Math.max(0, this.now() - sentAt)), slop: !!v.isSlop };
+            this.lastAi = { text: words.slice(0, 120), ms: Math.round(Math.max(0, this.now() - sentAt)), slop: !!v.isSlop };
             break;
           }
           if (gen !== this.generation) return;

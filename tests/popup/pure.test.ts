@@ -168,10 +168,12 @@ describe('popup page activity', () => {
     expect(fmtSeconds(1440)).toBe('1.4s');
     expect(fmtSeconds(12600)).toBe('13s');
     expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: null }).text).toBe('AI is reading a post…');
-    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'The whole school saw it happen', ms: 3000, slop: false } }).text)
-      .toBe('Last checked “The whole school saw…” 3s');
-    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'Short one', ms: 1400, slop: false } }).text)
-      .toBe('Last checked “Short one” 1.4s');
+    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'The whole school saw it happen', ms: 3000, slop: false } }))
+      .toMatchObject({ text: 'Last checked', time: '3s', sub: '“The whole school saw it happen”' });
+    const long = aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'word '.repeat(60), ms: 1400, slop: false } });
+    expect(long.time).toBe('1.4s');
+    expect(long.sub!.length).toBeLessThanOrEqual(114);
+    expect(long.sub!.endsWith('…”')).toBe(true);
     expect(aiCopy('layer1', null, { checked: 9, asked: 0, hidden: 0, last: null }).text).toBe('Basic shield');
   });
 });

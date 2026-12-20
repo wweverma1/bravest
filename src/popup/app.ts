@@ -53,7 +53,7 @@ export function fmtSeconds(ms: number): string {
   return `${s.toFixed(1).replace(/\.0$/, '')}s`;
 }
 
-export const SNIPPET_MAX = 20;
+export const SNIPPET_MAX = 110;
 
 export function shortQuote(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim();
@@ -67,15 +67,16 @@ export function pageCopy(page: PageStats | null, asked: boolean): string {
   return `Checked ${fmtInt(page.checked)} ${page.checked === 1 ? 'post' : 'posts'} here`;
 }
 
-export function aiCopy(active: string | null | undefined, o: ProviderOption | null = null, page: PageStats | null = null): { text: string; cta: string; tone: string } {
+export interface AiLine { text: string; cta: string; tone: string; time?: string; sub?: string }
+
+export function aiCopy(active: string | null | undefined, o: ProviderOption | null = null, page: PageStats | null = null): AiLine {
   if (!active) return { text: 'Checking…', cta: '', tone: 'wait' };
   if (active === 'layer1') {
     const quick = oneClick(o);
     return { text: 'Basic shield', cta: quick ? `Use ${SHORT_NAME[quick.provider] ?? quick.title} →` : 'Add AI helper →', tone: 'off' };
   }
   if (page?.last) {
-    const words = page.last.text ? ` “${shortQuote(page.last.text)}”` : '';
-    return { text: `Last checked${words} ${fmtSeconds(page.last.ms)}`, cta: '', tone: 'ok' };
+    return { text: 'Last checked', cta: '', tone: 'ok', time: fmtSeconds(page.last.ms), sub: page.last.text ? `“${shortQuote(page.last.text)}”` : '' };
   }
   if (page && page.asked > 0) return { text: 'AI is reading a post…', cta: '', tone: 'wait' };
   return { text: 'AI helper is on', cta: '', tone: 'ok' };
@@ -131,6 +132,8 @@ export function render(): void {
   const ai = aiCopy(state.engine?.active, best, on ? state.page : null);
   setText($('engine-text'), ai.text);
   setText($('engine-cta'), ai.cta);
+  setText($('engine-time'), ai.time ?? '');
+  setText($('engine-sub'), ai.sub ?? '');
   $('engine-line').querySelector('.dot')!.setAttribute('data-tone', ai.tone);
 
   const n = state.hidden?.length ?? 0;
