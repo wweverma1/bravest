@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import type { HiddenEntry } from '../../src/shared/types';
+import { coverageFor, isRestrictedUrl, matchPattern, siteKey } from '../../src/popup/coverage';
+import { buildFeedbackBatch, buildReportUrl, buildUrl, MAX_ISSUE_URL, normalizeDomain } from '../../src/popup/issue';
+import { detectOS, setupFor } from '../../src/popup/os';
+import { originPattern } from '../../src/popup/engine';
+
+const ctx = { version: '0.1.0', mode: 'collapse', sensitivity: 'balanced', engine: 'auto', rules: 'r1' };
+
+function entry(i: number, extra: Partial<HiddenEntry> = {}): HiddenEntry {
+  return {
+    hash: `h${i}`, kind: 'comment', domain: 'youtube.com', url: `https://www.youtube.com/watch?v=${i}`,
+    title: `Secret title ${i}`, snippet: `private text ${i} from jane@example.com`, authorId: `UC${i}`,
+    verdict: { isSlop: true, confidence: 0.876, reasonCode: 'template-opener', shortLabel: 'Generic AI template', layer: 1 },
+    signals: ['template-opener', 'low-density'], ruleIds: ['pattern:delve'], ts: 1, ...extra,
+  };
+}
+
+const payload = (url: string) => {
+  const body = new URL(url).searchParams.get('report')!;
+  return JSON.parse(/```json\n([\s\S]*?)\n```/.exec(body)![1]);
+};
+
+describe('issue URLs', () => {
+  it('encodes with %20 and escapes reserved characters', () => {
+    const u = buildUrl('https://x/new', [['title', 'a b&c=d#e'], ['empty', ''], ['none', undefined]]);
+    expect(u).toBe('https://x/new?title=a%20b%26c%3Dd%23e');
+  });
+
+  it('builds a prefilled false-positive report', () => {
+    const u = new URL(buildReportUrl('false-positive', 'https://www.reddit.com/r/a?b=1&c=2', 'Real human post', ctx));
+    expect(u.origin + u.pathname).toBe('https://github.com/wweverma1/bravest/issues/new');
+    expect(u.searchParams.get('template')).toBe('false-positive.yml');
+    expect(u.searchParams.get('labels')).toBe('false-positive');
+    expect(u.searchParams.get('title')).toBe('[False positive] https://www.reddit.com/r/a?b=1&c=2');
+    expect(u.searchParams.get('target')).toBe('https://www.reddit.com/r/a?b=1&c=2');
+    expect(u.searchParams.get('details')).toBe('Real human post');
+    expect(u.searchParams.get('context')).toContain('Bravest v0.1.0');
+    expect(u.searchParams.has('body')).toBe(false);
+  });
+
+  it('trims long notes so the report URL stays under the limit', () => {
+    const url = buildReportUrl('false-positive', 'https://example.com/a', '€ & = #'.repeat(600), ctx);
+    expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL);
+    const details = new URL(url).searchParams.get('details')!;
+    expect(details.length).toBeGreaterThan(100);
+    expect(details.endsWith('…')).toBe(true);
+  });
+
+  it('normalises slop domains', () => {
+    expect(normalizeDomain('https://WWW.Content-Farm.com/x/y')).toBe('content-farm.com');
+    expect(normalizeDomain('www.foo.io')).toBe('foo.io');
+    const u = new URL(buildReportUrl('slop-domain', 'https://www.farm.net/p', '', ctx));
+    expect(u.searchParams.get('title')).toBe('[Slop domain] farm.net');
+    expect(u.searchParams.get('labels')).toBe('slop-domain,rules');
+  });
+});
+
+describe('community feedback batch', () => {
+  it('shares no text, titles or URLs by default', () => {
+    const r = buildFeedbackBatch([entry(1, { decision: 'slop' }), entry(2)], { includeText: false, ctx });
+    const u = new URL(r.url);
+    expect(u.searchParams.get('template')).toBe('feedback-batch.yml');
+    expect(u.searchParams.get('labels')).toBe('community-feedback');
+    const decoded = decodeURIComponent(r.url);
+    expect(decoded).not.toContain('jane');
+    expect(decoded).not.toContain('Secret');
+    expect(decoded).not.toContain('watch?v=');
+    expect(payload(r.url)[0]).toEqual({
+      domain: 'youtube.com', authorId: 'UC1', kind: 'comment', reasonCode: 'template-opener', confidence: 0.88,
+      layer: 1, signals: ['template-opener', 'low-density'], ruleIds: ['pattern:delve'], decision: 'slop', hash: 'h1',
+    });
+    expect(r.json).not.toContain('jane');
+  });
+
+  it('includes snippets only when opted in', () => {
+    const r = buildFeedbackBatch([entry(1)], { includeText: true, ctx });
+    expect(payload(r.url)[0].snippet).toContain('private text 1');
+    expect(payload(r.url)[0].title).toBe('Secret title 1');
+  });
+
+  it('truncates to fit the URL limit and keeps everything in the JSON copy', () => {
+    const many = Array.from({ length: 120 }, (_, i) => entry(i));
+    const r = buildFeedbackBatch(many, { includeText: false, ctx });
+    expect(r.url.length).toBeLessThanOrEqual(MAX_ISSUE_URL);
+    expect(r.dropped).toBeGreaterThan(0);
+    expect(r.included + r.dropped).toBe(120);
+    expect(payload(r.url)).toHaveLength(r.included);
+    expect(JSON.parse(r.json)).toHaveLength(120);
+    expect(new URL(r.url).searchParams.get('report')).toContain(`${r.dropped} more item(s) omitted`);
+  });
+});
+
+describe('OS detection', () => {
+  it('maps platforms to setup scripts', () => {
+    expect(detectOS({ userAgentData: { platform: 'Windows' } })).toBe('windows');
+    expect(detectOS({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)' })).toBe('mac');
+    expect(detectOS({ userAgentData: { platform: 'macOS' } })).toBe('mac');
+    expect(detectOS({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBe('linux');
+    expect(detectOS({ userAgent: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)' })).toBe('linux');
+    expect(detectOS({})).toBe('linux');
+  });
+
+  it('gives the right command and download per OS', () => {
+    const w = setupFor('windows');
+    expect(w.script).toBe('Bravest-LocalAI-Setup.bat');
+    expect(w.downloadUrl).toBe('https://github.com/wweverma1/bravest/blob/main/scripts/Bravest-LocalAI-Setup.bat');
+    expect(w.command).toBe('powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/wweverma1/bravest/main/scripts/setup-windows.ps1 | iex"');
+    expect(setupFor('mac').command).toBe('curl -fsSL https://raw.githubusercontent.com/wweverma1/bravest/main/scripts/setup-mac.sh | bash');
+    expect(setupFor('mac').script).toBe('setup-mac.sh');
+    expect(setupFor('linux').command).toBe('curl -fsSL https://raw.githubusercontent.com/wweverma1/bravest/main/scripts/setup-linux.sh | bash');
+  });
+});
+
+describe('coverage', () => {
+  const matches = ['https://www.google.com/search*', 'https://medium.com/*', 'https://www.youtube.com/*'];
+
+  it('matches Chrome match patterns', () => {
+    expect(matchPattern('https://www.google.com/search*', 'https://www.google.com/search?q=x')).toBe(true);
+    expect(matchPattern('https://www.google.com/search*', 'https://www.google.com/maps')).toBe(false);
+    expect(matchPattern('https://medium.com/*', 'https://blog.medium.com/x')).toBe(false);
+    expect(matchPattern('https://*.medium.com/*', 'https://blog.medium.com/x')).toBe(true);
+    expect(matchPattern('<all_urls>', 'https://a.b/')).toBe(true);
+  });
+
+  it('classifies pages', () => {
+    expect(coverageFor('chrome://settings', matches, true)).toBe('restricted');
+    expect(coverageFor('https://chromewebstore.google.com/detail/x', matches, true)).toBe('restricted');
+    expect(coverageFor('about:blank', matches, false)).toBe('restricted');
+    expect(coverageFor('https://www.youtube.com/watch?v=1', matches, false)).toBe('static');
+    expect(coverageFor('https://example.com/', matches, false)).toBe('none');
+    expect(coverageFor('https://example.com/', matches, true)).toBe('all');
+    expect(isRestrictedUrl(undefined)).toBe(true);
+  });
+
+  it('derives paused-site keys without www', () => {
+    expect(siteKey('https://WWW.Reddit.com/r/x')).toBe('reddit.com');
+    expect(siteKey(undefined)).toBeNull();
+  });
+
+  it('builds origin permission patterns', () => {
+    expect(originPattern('https://api.groq.com/openai/v1')).toBe('https://api.groq.com/*');
+    expect(originPattern('http://localhost:1234/v1')).toBe('http://localhost:1234/*');
+    expect(originPattern('ftp://x')).toBeNull();
+    expect(originPattern('nope')).toBeNull();
+  });
+});
