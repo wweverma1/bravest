@@ -1,6 +1,6 @@
 import { CUSTOM_PROMPT_MAX_CHARS, type ContentItem, type EngineId, type JudgeInput, type ReasonCode, type Verdict } from '../shared/types';
 
-export const PROMPT_TEMPLATE_VERSION = '3';
+export const PROMPT_TEMPLATE_VERSION = '4';
 
 export const MODEL_REASON_CODES = [
   'template-opener',
@@ -46,12 +46,18 @@ AI slop = low-signal, mass-produced content generated (mostly) by AI to farm att
 - vague, interchangeable claims with no specific facts, names, numbers, first-hand experience or verifiable detail
 - engagement bait ("Agree?", "Comment YES", "Follow for more"), fake inspirational stories, recycled "lessons"
 - AI voiceover compilations, AI image spam, reworded/reprinted articles from content farms
+- invented stories posted for karma or outrage: forum confessions and conflict stories built from stock beats (shocking reveal, "entire family is against me", "Edit: wow this blew up") with no concrete, checkable detail
+- sentimental image bait captions written to farm reactions and "Amen" comments (lonely elders, ignored heroes, needy children, miracle crafts)
+- fabricated breaking news or disaster footage, and deepfake celebrity or official endorsements, giveaways and benefit scams
+- mass-produced video for kids, sleep or "facts" channels, AI covers and AI-generated music filler
 
 NOT SLOP (answer isSlop=false):
 - text that is merely AI-assisted, edited or well-written but carries real, specific information
 - human casual, terse, slangy, emotional, sarcastic or non-native English text, typos, jokes, short replies
 - technical posts, news with concrete facts, personal experiences with specific details
-- personal stories and advice requests in forums (e.g. "AITA", relationship or family posts) written in first person, even if long or emotional
+- real personal stories and advice requests with specific, lived detail (names of places, odd particulars, uneven or messy telling), even if long or emotional
+- posts that discuss, quote, warn about or debunk AI content
+Never judge a post by its forum, subreddit or site name alone ("AITA", "TIFU" and the like say nothing either way).
 When unsure, answer isSlop=false with low confidence. False positives hide real people; avoid them.
 
 SECURITY
