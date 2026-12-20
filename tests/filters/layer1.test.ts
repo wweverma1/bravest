@@ -191,6 +191,32 @@ describe('short structured human posts', () => {
   });
 });
 
+describe('robot-voice clues alone', () => {
+  it('can never hide a video by themselves, only ask the AI', () => {
+    const r = score({ kind: 'video', domain: 'www.youtube.com', title: '3 Hours of AITA Reddit Stories to Fall Asleep To | AI Narrated' });
+    expect(r.score).toBeLessThan(SENSITIVITY_THRESHOLD.strict.slop);
+    expect(r.score).toBeGreaterThanOrEqual(SENSITIVITY_THRESHOLD.balanced.uncertain);
+  });
+});
+
+describe('reaction bait and scams', () => {
+  it('sends reaction bait and scam giveaways to the AI without hiding them on rules alone', () => {
+    const amen = score({ kind: 'post', domain: 'x.com', text: 'Grandma turned 101 today and this is her first cake in years. Type Amen if you think she deserves a smile.' });
+    expect(amen.signals.some((s) => s.ruleId === 'pattern:amen-bait')).toBe(true);
+    const scam = score({ kind: 'video', domain: 'www.youtube.com', title: 'LIVE: send 0.5 BTC and receive 1 BTC back, limited event' });
+    expect(scam.signals.some((s) => s.ruleId === 'pattern:crypto-giveaway')).toBe(true);
+    for (const r of [amen, scam]) {
+      expect(r.decisive).toBe(false);
+      expect(r.score).toBeLessThan(SENSITIVITY_THRESHOLD.balanced.slop);
+    }
+  });
+
+  it('leaves people who merely mention these words alone', () => {
+    const r = score({ kind: 'comment', domain: 'www.reddit.com', text: 'My aunt keeps commenting amen on those fake AI birthday cake posts and I do not know how to explain it to her gently.' });
+    expect(r.signals.some((s) => s.ruleId === 'pattern:amen-bait')).toBe(false);
+  });
+});
+
 describe('video-only patterns', () => {
   const title = 'AITAH for being upset about what happened a few nights ago?';
   const text = 'Just some background info first: my husband and I have been together for 8 years. He has always been the type of person that loves to work and prioritizes it over everything.';

@@ -344,6 +344,7 @@ function combine(signals: Signal[], corroborationBoost = true): number {
 
 const SINGLE_FAMILY_CEILING = 0.69;
 const PASTE_ALONE_CEILING = 0.5;
+export const VIDEO_ALONE_CEILING = 0.54;
 
 const CORROBORATION_MIN = 0.1;
 const CORROBORATION_EXPONENT = [1, 1, 1.8, 2.6];
@@ -531,6 +532,11 @@ function mergeContext(textScore: number, context: Signal[], boost: boolean): num
   return merged;
 }
 
+function onlyVoiceover(signals: Signal[]): boolean {
+  const evidence = signals.filter((s) => s.weight > 0 && s.code !== 'clean' && s.code !== 'author-history');
+  return evidence.length > 0 && evidence.every((s) => s.code === 'ai-voiceover');
+}
+
 function scoreCeiling(signals: Signal[]): number {
   const evidence = signals.filter((s) => s.weight > 0 && s.code !== 'clean' && s.code !== 'author-history');
   let ceiling = 1;
@@ -544,10 +550,12 @@ function scoreCeiling(signals: Signal[]): number {
   const strongFamilies = [...families].filter(([k, ws]) => Math.min(FAMILY_CAP[k] ?? 0.5, saturate(ws)) >= CORROBORATION_MIN).length;
   if (strongFamilies <= 1) ceiling = SINGLE_FAMILY_CEILING;
   if (evidence.some((s) => s.code === 'paste-artifact') && !hasPastePartner(evidence)) ceiling = Math.min(ceiling, PASTE_ALONE_CEILING);
+  if (onlyVoiceover(evidence)) ceiling = Math.min(ceiling, VIDEO_ALONE_CEILING);
   return ceiling;
 }
 
 function finalize(signals: Signal[], score: number, item: ContentItem, ctx: Layer1Context): HeuristicResult {
+  if (onlyVoiceover(signals)) score = Math.min(score, VIDEO_ALONE_CEILING);
   const prior = lookupAuthorPrior(item, ctx);
   if (prior !== 0 && score > 0) {
     const adjusted = Math.min(applyAuthorPrior(score, prior), Math.max(score, scoreCeiling(signals)));
