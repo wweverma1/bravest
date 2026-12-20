@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta name="bravest-fixture" content="Synthetic news/blog listing page for the generic adapter.">
+<title>Example Blog</title>
+</head>
+<body>
+<header><nav><a href="/">Home</a><a href="/about">About</a> <p>This is a long navigation blurb that should never be picked up as a content candidate because it is inside the header navigation region of the page.</p></nav></header>
+<main>
+  <section id="list">
+    <h2>Latest posts</h2>
+    <div class="post-card" id="card-1">
+      <h3><a href="https://slopfarm.example/unlock">Unlocking Success: 10 Tips That Will Transform Your Life Forever</a></h3>
+      <p>In today's fast-paced world, success is more important than ever. In this post we delve into the ten essential tips that will transform the way you think about success and growth.</p>
+    </div>
+    <div class="post-card" id="card-2">
+      <h3><a href="/notes/bike">Rebuilding a 1972 carburetor</a></h3>
+      <p>Took three weekends. The float bowl gasket was the culprit, and the replacement part from a swap meet cost two dollars. Photos of every step are below if you want to try it.</p>
+      <div class="post-card-inner" id="card-2-inner"><p>Nested teaser text that is long enough to be a candidate on its own if dedup did not exist, with plenty of words in it to pass.</p></div>
+    </div>
+    <article id="art-3">
+      <h2>Notes from the farmers market</h2>
+      <time datetime="2026-12-05">Dec 5</time>
+      <p>Tomatoes are late this year. The stall at the north end had the best peaches I have had in a decade, and the cheese guy says goat milk prices doubled.</p>
+    </article>
+  </section>
+  <div id="cluster">
+    <p>First long paragraph of a free-standing cluster without semantic wrappers, written to be long enough.</p>
+    <p>Second long paragraph of the same cluster, also with enough characters to count toward the cluster.</p>
+    <p>Third long paragraph that completes the cluster and makes the parent element an eligible candidate.</p>
+  </div>
+  <form id="comment-form">
+    <article><p>Write a comment. This article-like box lives inside a form and must be skipped by the generic adapter even though it is long.</p><textarea></textarea></article>
+  </form>
+  <div contenteditable="true" id="editor"><article><p>Editable content is the user's own text and must be skipped even if it is very long and looks like an article.</p></article></div>
+  <pre><code>function veryLongCodeBlockThatShouldNotBeACandidateBecauseItIsCodeAndNotProseAtAllEvenThoughItIsLongEnoughToPassTheMinimumLengthThreshold() { return 42; }</code></pre>
+  <article id="short"><p>Too short.</p></article>
+</main>
+<aside><article><p>Sidebar promo text that is long enough to pass the minimum length threshold but lives inside an aside element and must be skipped.</p></article></aside>
+<footer><p>Footer text that is long enough to be a candidate but lives in the footer, so the generic adapter must skip it entirely.</p></footer>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta name="bravest-fixture" content="Hand-written approximation of new Reddit (shreddit web components). Not captured from the live site.">
+<title>Reddit</title>
+</head>
+<body>
+<shreddit-app>
+  <main>
+    <shreddit-feed>
+      <article aria-label="Unlocking productivity">
+        <shreddit-post id="post-1" post-title="Unlocking the Power of Productivity: 10 Game-Changing Tips" author="growth_hacker_99" subreddit-prefixed-name="r/productivity" permalink="/r/productivity/comments/abc123/unlocking_the_power/" content-href="https://www.reddit.com/r/productivity/comments/abc123/unlocking_the_power/" post-type="text" domain="self.productivity" created-timestamp="2026-12-01T10:00:00.000000+0000">
+          <a slot="full-post-link" href="/r/productivity/comments/abc123/unlocking_the_power/"><faceplate-screen-reader-content>Unlocking the Power of Productivity: 10 Game-Changing Tips</faceplate-screen-reader-content></a>
+          <div slot="text-body"><div class="md"><p>In today's fast-paced world, productivity is more important than ever.</p><p>Let's dive in! 🚀</p></div></div>
+        </shreddit-post>
+      </article>
+      <article>
+        <shreddit-post id="post-2" post-title="Top 7 AI tools you need" author="contentfarmer" subreddit-prefixed-name="r/technology" permalink="/r/technology/comments/def456/top_7/" content-href="https://aislopfarm.example/top-7-ai-tools" post-type="link" domain="aislopfarm.example">
+          <img src="https://external-preview.redd.it/thumb.jpg" alt="">
+          <img src="https://styles.redditmedia.com/communityIcon_abc.png" alt="">
+        </shreddit-post>
+      </article>
+      <shreddit-ad-post id="ad-1" post-title="Try our app" author="advertiser"></shreddit-ad-post>
+    </shreddit-feed>
+
+    <shreddit-comment-tree>
+      <shreddit-comment id="c1" author="realhuman" thingid="t1_aaa" permalink="/r/productivity/comments/abc123/x/aaa/" depth="0">
+        <div slot="commentMeta">realhuman · <faceplate-timeago ts="2026-12-01T12:00:00.000Z"><time datetime="2026-12-01T12:00:00.000Z">2h</time></faceplate-timeago></div>
+        <div slot="comment" id="c1-body"><p>lol I tried tip 3 and my cat sat on the keyboard. 10/10 would procrastinate again</p></div>
+        <shreddit-comment id="c2" author="botty" thingid="t1_bbb" permalink="/r/productivity/comments/abc123/x/bbb/" depth="1" parentid="t1_aaa">
+          <div slot="comment" id="c2-body"><p>Great point! It's important to note that balance is key.</p></div>
+        </shreddit-comment>
+      </shreddit-comment>
+      <shreddit-comment id="c3" author="[deleted]" depth="0">
+        <div slot="comment"></div>
+      </shreddit-comment>
+    </shreddit-comment-tree>
+  </main>
+</shreddit-app>
+</body>
+</html>

@@ -1,0 +1,501 @@
+import type { CompiledRules, ContentItem, HeuristicResult, HiddenEntry, Request, ResponseMap, Settings, Verdict } from '../shared/types';
+import { SENSITIVITY_THRESHOLD } from '../shared/types';
+import type { BravestAdapter } from '../adapters/util';
+import { OK_ATTR, Treatments, type TreatedRecord } from './treatment';
+
+export type SendFn = <T extends Request['type']>(req: Extract<Request, { type: T }>) => Promise<ResponseMap[T] | undefined>;
+
+export interface EngineDeps {
+  adapter: BravestAdapter;
+  treatments: Treatments;
+  send: SendFn;
+  hashItem(domain: string, text: string): string;
+  scoreItem(item: ContentItem, ctx: { rules: CompiledRules; blockedDomains: string[]; blockedAuthors: string[] }): HeuristicResult;
+  toVerdict(r: HeuristicResult, slopThreshold?: number): Verdict;
+  rules: CompiledRules;
+  doc?: Document;
+  location?: { hostname: string; href: string; pathname: string };
+  IO?: typeof IntersectionObserver;
+  MO?: typeof MutationObserver;
+  raf?: (cb: () => void) => void;
+  now?: () => number;
+  debounceMs?: number;
+  frameBudgetMs?: number;
+  batchSize?: number;
+  judgeChunk?: number;
+  maxJudgeInFlight?: number;
+  logFlushMs?: number;
+}
+
+export const HASH_ATTR = 'data-bravest-hash';
+const OWN_TAGS = new Set(['BRAVEST-STUB', 'BRAVEST-BANNER', 'BRAVEST-PILL', 'BRAVEST-PANEL']);
+const MAX_ANCESTOR_WALK = 40;
+
+interface Pending {
+  el: Element;
+  item: ContentItem;
+  heur: HeuristicResult;
+  page: boolean;
+}
+
+export function itemHashText(item: Omit<ContentItem, 'hash'>): string {
+  return [item.title, item.text, item.text ? '' : item.url].filter(Boolean).join('\n');
+}
+
+export function isOwnNode(n: Node | null): boolean {
+  for (let c: Node | null = n; c; c = c.parentNode) {
+    if (c.nodeType === 1 && OWN_TAGS.has((c as Element).tagName)) return true;
+    if (c.nodeType === 11) return true;
+  }
+  return false;
+}
+
+export class Engine {
+  private settings: Settings;
+  private seen = new WeakSet<Element>();
+  private known = new WeakMap<Element, string>();
+  private settled = new WeakMap<Element, string>();
+  private counted = new Set<string>();
+  private dirty = new Set<Element>();
+  private queue: Element[] = [];
+  private queued = new WeakSet<Element>();
+  private batch: Pending[] = [];
+  private verdicts = new Map<string, Verdict>();
+  private notSlop = new Set<string>();
+  private judgeQueue: Pending[][] = [];
+  private judgeInFlight = 0;
+  private pendingLog: HiddenEntry[] = [];
+  private newlyTreated = 0;
+  private io: IntersectionObserver | null = null;
+  private mo: MutationObserver | null = null;
+  private scanTimer: ReturnType<typeof setTimeout> | undefined;
+  private logTimer: ReturnType<typeof setTimeout> | undefined;
+  private pumping = false;
+  private running = false;
+  private dead = false;
+  private generation = 0;
+  private lastHref = '';
+  private pageRoot: Element | null = null;
+  private patternIds: Set<string>;
+
+  constructor(private d: EngineDeps, settings: Settings) {
+    this.settings = settings;
+    this.patternIds = new Set(d.rules.patterns.map((p) => p.id));
+  }
+
+  private get doc(): Document {
+    return this.d.doc ?? document;
+  }
+
+  private get loc(): { hostname: string; href: string; pathname: string } {
+    return this.d.location ?? location;
+  }
+
+  private now(): number {
+    return (this.d.now ?? (() => performance.now()))();
+  }
+
+  get isRunning(): boolean {
+    return this.running;
+  }
+
+  get isDead(): boolean {
+    return this.dead;
+  }
+
+  start(): void {
+    if (this.running || this.dead) return;
+    this.running = true;
+    this.generation++;
+    const IO = this.d.IO ?? (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : undefined);
+    if (IO) {
+      this.io = new IO((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          this.io?.unobserve(e.target);
+          this.enqueue(e.target);
+        }
+      }, { rootMargin: '600px 0px 600px 0px' });
+    }
+    const MO = this.d.MO ?? (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+    if (MO && this.doc.body) {
+      this.mo = new MO((muts) => this.onMutations(muts));
+      this.mo.observe(this.doc.body, { childList: true, subtree: true, characterData: true });
+    }
+    this.lastHref = this.loc.href;
+    this.checkPage();
+    this.scan();
+  }
+
+  stop(): void {
+    this.running = false;
+    this.generation++;
+    this.io?.disconnect();
+    this.mo?.disconnect();
+    this.io = null;
+    this.mo = null;
+    if (this.scanTimer) clearTimeout(this.scanTimer);
+    this.scanTimer = undefined;
+    this.queue = [];
+    this.batch = [];
+    this.judgeQueue = [];
+    this.dirty.clear();
+  }
+
+  kill(): void {
+    this.stop();
+    if (this.logTimer) clearTimeout(this.logTimer);
+    this.dead = true;
+  }
+
+  reset(): void {
+    this.stop();
+    this.d.treatments.revertAll();
+    this.seen = new WeakSet();
+    this.known = new WeakMap();
+    this.settled = new WeakMap();
+    this.queued = new WeakSet();
+    this.pageRoot = null;
+    for (const [h, v] of this.verdicts) if (v.layer !== 2 && v.reasonCode !== 'user-override') this.verdicts.delete(h);
+  }
+
+  updateSettings(next: Settings): { rescore: boolean; modeChanged: boolean } {
+    const prev = this.settings;
+    this.settings = next;
+    const list = (xs: string[] | undefined) => (xs ?? []).join('\n');
+    return {
+      rescore:
+        prev.sensitivity !== next.sensitivity ||
+        list(prev.blockedDomains) !== list(next.blockedDomains) ||
+        list(prev.blockedAuthors) !== list(next.blockedAuthors),
+      modeChanged: prev.mode !== next.mode,
+    };
+  }
+
+  markNotSlop(hash: string): void {
+    this.notSlop.add(hash);
+    this.verdicts.set(hash, { isSlop: false, confidence: 1, reasonCode: 'user-override', shortLabel: 'Not slop (you)', layer: 1 });
+  }
+
+  scan(): void {
+    if (!this.running) return;
+    if (this.loc.href !== this.lastHref) {
+      this.lastHref = this.loc.href;
+      this.checkPage();
+    }
+    this.d.treatments.pruneDisconnected();
+    let candidates: Element[] = [];
+    try {
+      candidates = this.d.adapter.collect ? this.d.adapter.collect(this.doc) : Array.from(this.doc.querySelectorAll(this.d.adapter.itemSelector));
+    } catch {
+      candidates = [];
+    }
+    for (const el of candidates) {
+      if (this.seen.has(el) || isOwnNode(el)) continue;
+      this.seen.add(el);
+      this.observe(el);
+    }
+    for (const el of this.dirty) {
+      if (!el.isConnected) continue;
+      this.known.delete(el);
+      const rec = this.d.treatments.forElement(el);
+      if (rec || !this.io) this.enqueue(el);
+      else this.observe(el);
+    }
+    this.dirty.clear();
+  }
+
+  private observe(el: Element): void {
+    if (this.io) {
+      this.io.unobserve(el);
+      this.io.observe(el);
+    } else this.enqueue(el);
+  }
+
+  private onMutations(muts: MutationRecord[]): void {
+    let relevant = false;
+    for (const m of muts) {
+      if (isOwnNode(m.target)) continue;
+      if (m.type === 'childList' && [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)].every((n) => n.nodeType === 1 && OWN_TAGS.has((n as Element).tagName))) continue;
+      relevant = true;
+      const root = this.knownAncestor(m.target);
+      if (root) this.dirty.add(root);
+    }
+    if (relevant) this.scheduleScan();
+  }
+
+  private knownAncestor(n: Node): Element | null {
+    let i = 0;
+    for (let c: Node | null = n; c && i < MAX_ANCESTOR_WALK; c = c.parentNode, i++) {
+      if (c.nodeType === 1 && this.known.has(c as Element)) return c as Element;
+    }
+    return null;
+  }
+
+  private scheduleScan(): void {
+    if (this.scanTimer || !this.running) return;
+    this.scanTimer = setTimeout(() => {
+      const run = () => {
+        this.scanTimer = undefined;
+        this.scan();
+      };
+      const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (idle && !this.d.raf) idle(run, { timeout: 500 });
+      else run();
+    }, this.d.debounceMs ?? 200);
+  }
+
+  private checkPage(): void {
+    const prev = this.pageRoot;
+    if (prev) {
+      const rec = this.d.treatments.forElement(prev);
+      if (rec) this.d.treatments.remove(prev);
+      this.known.delete(prev);
+    }
+    this.pageRoot = null;
+    if (!this.d.adapter.page) return;
+    let res: ReturnType<NonNullable<BravestAdapter['page']>> = null;
+    try {
+      res = this.d.adapter.page(this.doc, this.loc);
+    } catch {
+      res = null;
+    }
+    if (!res) return;
+    this.pageRoot = res.root;
+    const p = this.prepare(res.root, res.item, true);
+    if (p) {
+      this.batch.push(p);
+      this.flush();
+    }
+  }
+
+  enqueue(el: Element): void {
+    if (!this.running || this.queued.has(el)) return;
+    this.queued.add(el);
+    this.queue.push(el);
+    this.schedulePump();
+  }
+
+  private schedulePump(): void {
+    if (this.pumping) return;
+    this.pumping = true;
+    const gen = this.generation;
+    const raf = this.d.raf ?? ((cb: () => void) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => cb()) : setTimeout(cb, 16)));
+    raf(() => {
+      this.pumping = false;
+      if (gen === this.generation) this.pump();
+    });
+  }
+
+  pump(): void {
+    if (!this.running) return;
+    const start = this.now();
+    const budget = this.d.frameBudgetMs ?? 8;
+    const max = this.d.batchSize ?? 30;
+    while (this.queue.length && this.now() - start < budget) {
+      const el = this.queue.shift()!;
+      this.queued.delete(el);
+      const p = this.process(el);
+      if (p) this.batch.push(p);
+      if (this.batch.length >= max) this.flush();
+    }
+    if (this.queue.length) this.schedulePump();
+    else this.flush();
+  }
+
+  private process(el: Element): Pending | null {
+    if (!el.isConnected || isOwnNode(el)) return null;
+    if (this.pageRoot && el === this.pageRoot) return null;
+    let raw: Omit<ContentItem, 'hash'> | null = null;
+    try {
+      raw = this.d.adapter.extract(el, this.loc);
+    } catch {
+      raw = null;
+    }
+    if (!raw) {
+      this.known.set(el, '');
+      const rec = this.d.treatments.forElement(el);
+      if (rec) this.d.treatments.remove(el);
+      return null;
+    }
+    return this.prepare(el, raw, false);
+  }
+
+  private prepare(el: Element, raw: Omit<ContentItem, 'hash'>, page: boolean): Pending | null {
+    const hash = this.d.hashItem(raw.domain, itemHashText(raw));
+    const prevHash = el.getAttribute(HASH_ATTR);
+    const rec = this.d.treatments.forElement(el);
+    if (rec && rec.hash === hash) {
+      this.known.set(el, hash);
+      return null;
+    }
+    if (rec) this.d.treatments.remove(el);
+    if (prevHash !== hash) {
+      el.setAttribute(HASH_ATTR, hash);
+      if (el.getAttribute(OK_ATTR) && el.getAttribute(OK_ATTR) !== hash) el.removeAttribute(OK_ATTR);
+    }
+    this.known.set(el, hash);
+    if (this.notSlop.has(hash) || el.getAttribute(OK_ATTR) === hash) return null;
+    if (!page && this.settled.get(el) === hash) return null;
+    this.settled.set(el, hash);
+    const item: ContentItem = { ...raw, hash };
+    let heur: HeuristicResult;
+    try {
+      heur = this.d.scoreItem(item, { rules: this.d.rules, blockedDomains: this.settings.blockedDomains, blockedAuthors: this.settings.blockedAuthors });
+    } catch {
+      return null;
+    }
+    return { el, item, heur, page };
+  }
+
+  private flush(): void {
+    if (!this.batch.length) return;
+    const batch = this.batch;
+    this.batch = [];
+    void this.resolve(batch);
+  }
+
+  private async resolve(batch: Pending[]): Promise<void> {
+    const gen = this.generation;
+    const unknown = [...new Set(batch.map((p) => p.item.hash).filter((h) => !this.verdicts.has(h)))];
+    if (unknown.length) {
+      const res = await this.d.send({ type: 'cache-get', hashes: unknown });
+      if (gen !== this.generation) return;
+      const vs = Array.isArray(res?.verdicts) ? res!.verdicts : [];
+      unknown.forEach((h, i) => {
+        const v = vs[i];
+        if (v && typeof v === 'object') this.verdicts.set(h, v);
+      });
+    }
+    const th = SENSITIVITY_THRESHOLD[this.settings.sensitivity] ?? SENSITIVITY_THRESHOLD.balanced;
+    const toJudge: Pending[] = [];
+    for (const p of batch) {
+      const cached = this.verdicts.get(p.item.hash);
+      if (cached) {
+        if (cached.reasonCode === 'user-override' && !cached.isSlop) this.notSlop.add(p.item.hash);
+        if (cached.isSlop) this.treat(p, cached);
+        continue;
+      }
+      if (p.heur.decisive || p.heur.score >= th.slop) this.treat(p, this.d.toVerdict(p.heur, th.slop));
+      else if (p.heur.score >= th.uncertain) toJudge.push(p);
+    }
+    const chunk = this.d.judgeChunk ?? 8;
+    for (let i = 0; i < toJudge.length; i += chunk) this.judgeQueue.push(toJudge.slice(i, i + chunk));
+    this.pumpJudge();
+    this.afterTreat();
+  }
+
+  private pumpJudge(): void {
+    const max = this.d.maxJudgeInFlight ?? 2;
+    while (this.judgeInFlight < max && this.judgeQueue.length && this.running) {
+      const group = this.judgeQueue.shift()!;
+      this.judgeInFlight++;
+      const gen = this.generation;
+      void this.d
+        .send({ type: 'judge', items: group.map((p) => ({ item: p.item, heuristics: p.heur })) })
+        .then((res) => {
+          if (gen !== this.generation) return;
+          const vs = Array.isArray(res?.verdicts) ? res!.verdicts : [];
+          group.forEach((p, i) => {
+            const v = vs[i];
+            if (v && typeof v === 'object') {
+              this.verdicts.set(p.item.hash, v);
+              if (v.isSlop) this.treat(p, v);
+            }
+          });
+          this.afterTreat();
+        })
+        .finally(() => {
+          this.judgeInFlight--;
+          this.pumpJudge();
+        });
+    }
+  }
+
+  private treat(p: Pending, verdict: Verdict): void {
+    if (!p.el.isConnected) return;
+    if (p.el.getAttribute(HASH_ATTR) !== p.item.hash) return;
+    if (this.notSlop.has(p.item.hash)) return;
+    if (!p.page && this.pageRoot && this.pageRoot.contains(p.el) && this.d.treatments.forElement(this.pageRoot)) return;
+    let target = p.el;
+    if (!p.page && this.d.adapter.target) {
+      try {
+        target = this.d.adapter.target(p.el) ?? p.el;
+      } catch {
+        target = p.el;
+      }
+    }
+    const signals = p.heur.signals.filter((s) => s.weight > 0).map((s) => s.code);
+    const rec: TreatedRecord = {
+      el: p.el,
+      target,
+      hash: p.item.hash,
+      item: p.item,
+      verdict,
+      signals: [...new Set(signals)],
+      ruleIds: this.ruleIdsOf(p),
+      ts: Date.now(),
+      page: p.page,
+      state: 'hidden',
+    };
+    if (!this.d.treatments.add(rec)) return;
+    if (this.counted.has(rec.hash)) return;
+    this.counted.add(rec.hash);
+    this.newlyTreated++;
+    this.pendingLog.push(toEntry(rec));
+  }
+
+  private ruleIdsOf(p: Pending): string[] {
+    const ids: string[] = [];
+    for (const s of p.heur.signals) {
+      if (s.code === 'rule-domain') ids.push(`domain:${p.item.linkDomain ?? p.item.domain}`);
+      else if (s.code === 'rule-author' && p.item.authorId) ids.push(`author:${p.item.authorId}`);
+      else if (s.detail) {
+        const id = s.detail.split(' · ').pop() ?? '';
+        if (this.patternIds.has(id)) ids.push(`pattern:${id}`);
+      }
+    }
+    return [...new Set(ids)];
+  }
+
+  private afterTreat(): void {
+    if (this.newlyTreated > 0) {
+      const n = this.newlyTreated;
+      this.newlyTreated = 0;
+      void this.d.send({ type: 'count', n });
+    }
+    if (this.pendingLog.length && !this.logTimer) {
+      const ms = this.d.logFlushMs ?? 300;
+      this.logTimer = setTimeout(() => {
+        this.logTimer = undefined;
+        this.flushLog();
+      }, ms);
+    }
+  }
+
+  flushLog(): void {
+    if (!this.pendingLog.length) return;
+    const entries = this.pendingLog;
+    this.pendingLog = [];
+    void this.d.send({ type: 'log-hidden', entries });
+  }
+}
+
+export function toEntry(rec: TreatedRecord): HiddenEntry {
+  const e: HiddenEntry = {
+    hash: rec.hash,
+    kind: rec.item.kind,
+    domain: rec.item.domain,
+    snippet: rec.item.text.slice(0, 200),
+    verdict: rec.verdict,
+    signals: rec.signals,
+    ts: rec.ts,
+  };
+  if (rec.item.url) e.url = rec.item.url;
+  if (rec.item.title) e.title = rec.item.title;
+  if (rec.item.authorId) e.authorId = rec.item.authorId;
+  if (rec.item.linkDomain) e.linkDomain = rec.item.linkDomain;
+  if (rec.ruleIds.length) e.ruleIds = rec.ruleIds;
+  if (rec.decision) e.decision = rec.decision;
+  return e;
+}

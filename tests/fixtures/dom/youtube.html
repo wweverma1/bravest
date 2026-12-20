@@ -1,0 +1,104 @@
+<!doctype html>
+<html>
+<head>
+<meta name="bravest-fixture" content="Hand-written approximation of YouTube desktop markup (home grid, search, watch sidebar, comments). Not captured from the live site.">
+<title>YouTube</title>
+</head>
+<body>
+<ytd-app>
+  <div id="content">
+    <ytd-rich-grid-renderer>
+      <div id="contents">
+        <ytd-rich-item-renderer id="home-1">
+          <yt-lockup-view-model>
+            <div class="yt-lockup-view-model">
+              <a href="/watch?v=AAAAAAAAAAA" class="yt-lockup-view-model__content-image">
+                <img src="https://i.ytimg.com/vi/AAAAAAAAAAA/hqdefault.jpg" alt="">
+              </a>
+              <div class="yt-lockup-metadata-view-model">
+                <a href="/@RelaxStories"><img src="https://yt3.ggpht.com/ytc/avatar.jpg" alt=""></a>
+                <h3 title="10 HOURS of Reddit Stories for Sleep | AI Narrated">
+                  <a href="/watch?v=AAAAAAAAAAA" title="10 HOURS of Reddit Stories for Sleep | AI Narrated"><span>10 HOURS of Reddit Stories for Sleep | AI Narrated</span></a>
+                </h3>
+                <div class="yt-content-metadata-view-model">
+                  <span><a href="/@RelaxStories">Relax Stories</a></span>
+                  <span>1.2M views</span><span>3 days ago</span>
+                </div>
+              </div>
+            </div>
+          </yt-lockup-view-model>
+        </ytd-rich-item-renderer>
+
+        <ytd-rich-item-renderer id="home-ad">
+          <ytd-ad-slot-renderer>
+            <ytd-in-feed-ad-layout-renderer>
+              <a href="/watch?v=BBBBBBBBBBB"><h3>Buy our product</h3></a>
+              <badge-shape>Sponsored</badge-shape>
+            </ytd-in-feed-ad-layout-renderer>
+          </ytd-ad-slot-renderer>
+        </ytd-rich-item-renderer>
+
+        <ytd-rich-item-renderer id="home-label">
+          <yt-lockup-view-model>
+            <a href="/watch?v=CCCCCCCCCCC"><img src="https://i.ytimg.com/vi/CCCCCCCCCCC/hqdefault.jpg" alt=""></a>
+            <h3><a href="/watch?v=CCCCCCCCCCC" title="Cat plays piano at the Grand Canyon">Cat plays piano at the Grand Canyon</a></h3>
+            <a href="/channel/UCabcdefghijklmnopqrstuv">Synthetic Pets</a>
+            <div class="badge"><span>Altered or synthetic content</span></div>
+          </yt-lockup-view-model>
+        </ytd-rich-item-renderer>
+      </div>
+    </ytd-rich-grid-renderer>
+
+    <ytd-section-list-renderer id="search">
+      <ytd-video-renderer id="search-1">
+        <div id="dismissible">
+          <ytd-thumbnail><a id="thumbnail" href="/watch?v=DDDDDDDDDDD"><img src="https://i.ytimg.com/vi/DDDDDDDDDDD/hq720.jpg" alt=""></a></ytd-thumbnail>
+          <div class="text-wrapper">
+            <div id="meta">
+              <h3 class="title-and-badge"><a id="video-title" href="/watch?v=DDDDDDDDDDD" title="How I fixed my 1972 bike carburetor">
+                <yt-formatted-string>How I fixed my 1972 bike carburetor</yt-formatted-string></a></h3>
+            </div>
+            <div id="channel-info">
+              <ytd-channel-name id="channel-name"><a href="/@grease_monkey_joe">Grease Monkey Joe</a></ytd-channel-name>
+            </div>
+            <yt-formatted-string id="description-text">Took me three weekends, a lot of swearing, and one new float bowl gasket.</yt-formatted-string>
+          </div>
+        </div>
+      </ytd-video-renderer>
+    </ytd-section-list-renderer>
+
+    <div id="secondary">
+      <ytd-compact-video-renderer id="side-1">
+        <a id="thumbnail" href="/shorts/EEEEEEEEEEE"><img src="https://i.ytimg.com/vi/EEEEEEEEEEE/hqdefault.jpg" alt=""></a>
+        <span id="video-title" title="Wait for it">Wait for it</span>
+        <ytd-channel-name><a href="/@shortsfactory">Shorts Factory</a></ytd-channel-name>
+      </ytd-compact-video-renderer>
+    </div>
+
+    <ytd-watch-metadata>
+      <div id="title"><h1><yt-formatted-string>How I fixed my 1972 bike carburetor</yt-formatted-string></h1></div>
+      <div id="description-inline-expander">Full teardown of a Mikuni carb, parts list in the pinned comment.</div>
+    </ytd-watch-metadata>
+    <ytd-comments id="comments">
+      <ytd-comment-thread-renderer id="comment-1">
+        <ytd-comment-view-model id="comment">
+          <div id="header-author">
+            <a id="author-text" href="/@thoughtful_viewer"><span>@thoughtful_viewer</span></a>
+            <span id="published-time-text"><a href="/watch?v=DDDDDDDDDDD&amp;lc=UgxAAA">2 days ago</a></span>
+          </div>
+          <yt-attributed-string id="content-text"><span>Great video! This really delves into the intricate tapestry of carburetor repair. Thanks for sharing!</span></yt-attributed-string>
+        </ytd-comment-view-model>
+        <div id="replies">
+          <ytd-comment-replies-renderer>
+            <ytd-comment-view-model>
+              <a id="author-text" href="/@other"><span>@other</span></a>
+              <yt-attributed-string id="content-text"><span>reply text</span></yt-attributed-string>
+            </ytd-comment-view-model>
+          </ytd-comment-replies-renderer>
+        </div>
+      </ytd-comment-thread-renderer>
+    </ytd-comments>
+  </div>
+</ytd-app>
+</body>
+</html>
