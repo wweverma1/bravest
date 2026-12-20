@@ -1,4 +1,4 @@
-import type { AuthorStats, CompiledRules, ContentItem, HeuristicResult, HiddenEntry, Request, ResponseMap, Settings, Verdict } from '../shared/types';
+import type { AuthorStats, CompiledRules, ContentItem, HeuristicResult, HiddenEntry, LastCheck, PageStats, Request, ResponseMap, Settings, Verdict } from '../shared/types';
 import { SENSITIVITY_THRESHOLD } from '../shared/types';
 import type { BravestAdapter } from '../adapters/util';
 import { OK_ATTR, Treatments, type TreatedRecord } from './treatment';
@@ -92,6 +92,9 @@ export class Engine {
   private known = new WeakMap<Element, string>();
   private settled = new WeakMap<Element, string>();
   private counted = new Set<string>();
+  private checked = new Set<string>();
+  private asked = new Set<string>();
+  private lastAi: LastCheck | null = null;
   private dirty = new Set<Element>();
   private queue: Element[] = [];
   private queued = new WeakSet<Element>();
@@ -256,6 +259,15 @@ export class Engine {
         list(prev.blockedAuthors) !== list(next.blockedAuthors) ||
         !!prev.collapseAiOverviews !== !!next.collapseAiOverviews,
       modeChanged: prev.mode !== next.mode,
+    };
+  }
+
+  pageStats(): PageStats {
+    return {
+      checked: this.checked.size,
+      asked: this.asked.size,
+      hidden: this.counted.size,
+      last: this.lastAi,
     };
   }
 
@@ -497,6 +509,7 @@ export class Engine {
     } catch {
       return null;
     }
+    if (!page) this.checked.add(hash);
     return rescore ? { el, item, heur, page, rescore } : { el, item, heur, page };
   }
 
@@ -551,13 +564,23 @@ export class Engine {
     const max = this.d.maxJudgeInFlight ?? 2;
     while (this.judgeInFlight < max && this.judgeQueue.length && this.running) {
       const group = this.judgeQueue.shift()!;
+      for (const p of group) this.asked.add(p.item.hash);
       this.judgeInFlight++;
       const gen = this.generation;
+      const sentAt = this.now();
       void this.d
         .send({ type: 'judge', items: group.map((p) => ({ item: p.item, heuristics: p.heur })) })
         .then((res) => {
-          if (gen !== this.generation) return;
           const vs = Array.isArray(res?.verdicts) ? res!.verdicts : [];
+          for (let i = group.length - 1; i >= 0; i--) {
+            const v = vs[i] as Verdict | null | undefined;
+            if (!v || typeof v !== 'object') continue;
+            const it = group[i].item;
+            const words = (it.title || it.text || '').replace(/\s+/g, ' ').trim();
+            this.lastAi = { text: words.slice(0, 60), ms: Math.round(Math.max(0, this.now() - sentAt)), slop: !!v.isSlop };
+            break;
+          }
+          if (gen !== this.generation) return;
           const todo: [Pending, Verdict][] = [];
           group.forEach((p, i) => {
             const v = vs[i];

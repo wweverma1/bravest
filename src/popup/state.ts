@@ -1,5 +1,5 @@
-import type { EngineId, EngineStatus, HiddenEntry, ImpactReport, Settings, Stats } from '../shared/types';
-import { activeTab, call, hasOrigins, manifestInfo, type TabInfo } from './platform';
+import type { EngineId, EngineStatus, HiddenEntry, ImpactReport, PageStats, Settings, Stats } from '../shared/types';
+import { activeTab, call, hasOrigins, manifestInfo, tabAsk, type TabInfo } from './platform';
 
 export type AnyStatus = EngineStatus | { state: string; detail?: string; progress?: number; model?: string };
 
@@ -15,12 +15,25 @@ export interface PopupState {
   tabEnabled: boolean;
   version: string;
   matches: string[];
+  page: PageStats | null;
+  pageAsked: boolean;
 }
 
 export const state: PopupState = {
   settings: null, stats: null, engine: null, hidden: null, impact: null, tab: null,
   hasAllUrls: false, hasSite: false, tabEnabled: false, version: '0.0.0', matches: [],
+  page: null, pageAsked: false,
 };
+
+const isPageStats = (x: unknown): x is PageStats =>
+  !!x && typeof x === 'object' && typeof (x as PageStats).checked === 'number' && typeof (x as PageStats).asked === 'number';
+
+export async function loadPage(): Promise<void> {
+  const r = await tabAsk<unknown>(state.tab?.id, { type: 'page-stats' });
+  state.page = isPageStats(r) ? r : null;
+  state.pageAsked = true;
+  emit();
+}
 
 const subs = new Set<() => void>();
 export function subscribe(fn: () => void): void { subs.add(fn); }
@@ -79,7 +92,7 @@ export async function loadAll(): Promise<void> {
   emit();
   const origin = siteOrigin(state.tab?.url);
   await Promise.all([
-    loadSettings(), loadStats(), loadEngine(), loadHidden(), loadImpact(),
+    loadSettings(), loadStats(), loadEngine(), loadHidden(), loadImpact(), loadPage(),
     hasOrigins(['<all_urls>']).then((v) => { state.hasAllUrls = v; emit(); }),
     origin ? hasOrigins([origin]).then((v) => { state.hasSite = v; emit(); }) : Promise.resolve(),
   ]);

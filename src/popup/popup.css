@@ -58,7 +58,7 @@ body { width: 340px; min-height: 0; font-size: 14px; }
 }
 .line:hover { background: var(--surface); box-shadow: var(--shadow); }
 .line:active { transform: scale(0.98); }
-.line-text { flex: 1; min-width: 0; }
+.line-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line-cta { color: var(--bronze-text); font-weight: 600; white-space: nowrap; transition: transform var(--t); }
 .line:hover .line-cta { transform: translateX(2px); }
 .line + .line { margin-top: 2px; }

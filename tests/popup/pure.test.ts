@@ -150,3 +150,25 @@ describe('coverage', () => {
     expect(originPattern('nope')).toBeNull();
   });
 });
+
+describe('popup page activity', () => {
+  it('says when the page is not being checked yet', async () => {
+    const { pageCopy } = await import('../../src/popup/app');
+    expect(pageCopy(null, false)).toBe('');
+    expect(pageCopy(null, true)).toBe('Reload this page to start checking.');
+    expect(pageCopy({ checked: 0, asked: 0, hidden: 0, last: null }, true)).toBe('Watching. Scroll to load posts.');
+    expect(pageCopy({ checked: 1, asked: 0, hidden: 0, last: null }, true)).toBe('Checked 1 post here');
+    expect(pageCopy({ checked: 48, asked: 0, hidden: 0, last: null }, true)).toBe('Checked 48 posts here');
+  });
+
+  it('shows the last AI check and how long it took', async () => {
+    const { aiCopy, fmtSeconds } = await import('../../src/popup/app');
+    expect(fmtSeconds(40)).toBe('under 0.1s');
+    expect(fmtSeconds(1440)).toBe('1.4s');
+    expect(fmtSeconds(12600)).toBe('13s');
+    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: null }).text).toBe('AI is reading a post…');
+    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'My husband and I', ms: 1400, slop: false } }).text)
+      .toBe('AI took 1.4s · “My husband and I”');
+    expect(aiCopy('layer1', null, { checked: 9, asked: 0, hidden: 0, last: null }).text).toBe('Basic shield');
+  });
+});

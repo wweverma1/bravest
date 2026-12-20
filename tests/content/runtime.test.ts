@@ -109,6 +109,33 @@ describe('scheduler batching', () => {
     expect(rt.treatments.list()[0].verdict.layer).toBe(2);
   });
 
+  it('reports how many posts were checked, sent to the AI, and its average time', async () => {
+    const resolvers: ((v: unknown) => void)[] = [];
+    installChrome(defaultHandler({ judge: () => new Promise((r) => resolvers.push(r)) }));
+    makeItems(['MAYBE 1', 'MAYBE 2', 'clean 3', 'SLOP 4']);
+    let clock = 1000;
+    const rt = makeRuntime(settings(), {
+      engineOverrides: {
+        IO: FakeIO as unknown as typeof IntersectionObserver,
+        raf: (cb) => setTimeout(cb, 0),
+        location: { hostname: 'site.example', href: 'https://site.example/', pathname: '/' },
+        debounceMs: 0,
+        logFlushMs: 0,
+        judgeChunk: 2,
+        now: () => clock,
+      },
+    });
+    rt.start();
+    lastIO().fire();
+    await settle();
+    expect(rt.pageStats()).toEqual({ checked: 4, asked: 2, hidden: 1, last: null });
+    clock += 3000;
+    const clean: Verdict = { isSlop: false, confidence: 0.9, reasonCode: 'clean', shortLabel: 'Looks fine', layer: 2, engine: 'ollama' };
+    resolvers[0]({ verdicts: [clean, clean] });
+    await settle();
+    expect(rt.pageStats()).toMatchObject({ asked: 2, last: { text: 'MAYBE 2', ms: 3000, slop: false } });
+  });
+
   it('a cached user-override beats a decisive Layer 1 result', async () => {
     const override: Verdict = { isSlop: false, confidence: 1, reasonCode: 'user-override', shortLabel: 'Not slop (you)', layer: 1 };
     installChrome(defaultHandler({ 'cache-get': (req) => ({ verdicts: (req as Extract<Request, { type: 'cache-get' }>).hashes.map(() => override) }) }));

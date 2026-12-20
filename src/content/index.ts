@@ -8,7 +8,7 @@ import { SessionTemplateIndex } from '../filters/session';
 import { Runtime, isInvalidationError, withDefaults } from './runtime';
 
 const FLAG = '__bravestContentLoaded';
-const TAB_COMMANDS = new Set(['reveal', 'rehide', 'open-review']);
+const TAB_COMMANDS = new Set(['reveal', 'rehide', 'open-review', 'page-stats']);
 
 function contextValid(): boolean {
   try {
@@ -67,7 +67,8 @@ export async function main(): Promise<Runtime | null> {
   const onMessage = (msg: unknown, _sender: chrome.runtime.MessageSender, sendResponse: (r: unknown) => void) => {
     const cmd = msg as TabCommand;
     if (!cmd || typeof cmd !== 'object' || !TAB_COMMANDS.has((cmd as { type?: string }).type ?? '')) return false;
-    sendResponse({ ok: runtime.handleCommand(cmd) });
+    if (cmd.type === 'page-stats') sendResponse(runtime.pageStats());
+    else sendResponse({ ok: runtime.handleCommand(cmd) });
     return false;
   };
 

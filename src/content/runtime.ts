@@ -1,4 +1,4 @@
-import type { CompiledRules, ContentItem, HeuristicResult, Request, ResponseMap, Settings, TabCommand, Verdict } from '../shared/types';
+import type { CompiledRules, ContentItem, HeuristicResult, PageStats, Request, ResponseMap, Settings, TabCommand, Verdict } from '../shared/types';
 import type { ScoreCtx } from './scheduler';
 import { QuipBook } from './quips';
 import { DEFAULT_SETTINGS, domainMatches } from '../shared/settings';
@@ -136,6 +136,10 @@ export class Runtime {
       return;
     }
     if (change.modeChanged) this.treatments.setMode(next.mode);
+  }
+
+  pageStats(): PageStats | null {
+    return this.dead ? null : this.engine.pageStats();
   }
 
   handleCommand(cmd: TabCommand): boolean {

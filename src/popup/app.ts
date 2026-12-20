@@ -1,5 +1,5 @@
 import { domainMatches } from '../shared/settings';
-import type { Settings } from '../shared/types';
+import type { PageStats, Settings } from '../shared/types';
 import { helmet, setPaused, setScan } from '../ui/helmet';
 import { odometer } from '../ui/odometer';
 import { adaptReport, applyProvider, isOneClick, SHORT_NAME, type ProviderOption } from '../ui/providers';
@@ -8,7 +8,7 @@ import { demoParams } from './demo';
 import { $, setSwitch, setText } from './dom';
 import { fmtInt, platformOf } from './format';
 import { call, callRaw, copyText, isDemo, openUrl, onStorageChange, openDashboard, requestOrigins, tabSend } from './platform';
-import { emit, loadAll, loadEngine, loadHidden, loadSettings, loadStats, patchSettings, siteOrigin, state, subscribe } from './state';
+import { emit, loadAll, loadEngine, loadHidden, loadPage, loadSettings, loadStats, patchSettings, siteOrigin, state, subscribe } from './state';
 
 type Theme = Settings['theme'];
 
@@ -46,12 +46,30 @@ export function oneClick(o: ProviderOption | null): ProviderOption | null {
   return isOneClick(o) ? o : null;
 }
 
-export function aiCopy(active: string | null | undefined, o: ProviderOption | null = null): { text: string; cta: string; tone: string } {
+export function fmtSeconds(ms: number): string {
+  if (ms < 100) return 'under 0.1s';
+  const s = ms / 1000;
+  return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
+}
+
+export function pageCopy(page: PageStats | null, asked: boolean): string {
+  if (!asked) return '';
+  if (!page) return 'Reload this page to start checking.';
+  if (page.checked === 0) return 'Watching. Scroll to load posts.';
+  return `Checked ${fmtInt(page.checked)} ${page.checked === 1 ? 'post' : 'posts'} here`;
+}
+
+export function aiCopy(active: string | null | undefined, o: ProviderOption | null = null, page: PageStats | null = null): { text: string; cta: string; tone: string } {
   if (!active) return { text: 'Checking…', cta: '', tone: 'wait' };
   if (active === 'layer1') {
     const quick = oneClick(o);
     return { text: 'Basic shield', cta: quick ? `Use ${SHORT_NAME[quick.provider] ?? quick.title} →` : 'Add AI helper →', tone: 'off' };
   }
+  if (page?.last) {
+    const words = page.last.text ? ` · “${page.last.text}”` : '';
+    return { text: `AI took ${fmtSeconds(page.last.ms)}${words}`, cta: '', tone: 'ok' };
+  }
+  if (page && page.asked > 0) return { text: 'AI is reading a post…', cta: '', tone: 'wait' };
   return { text: 'AI helper is on', cta: '', tone: 'ok' };
 }
 
@@ -85,7 +103,10 @@ export function render(): void {
   if (cov === 'restricted') { label = 'Resting on this page'; sub = 'Browser pages are off-limits.'; }
   else if (s && !enabled) { label = 'Off everywhere'; sub = 'Tap to turn it back on.'; }
   else if (key && paused) label = `Paused on ${key}`;
-  else if (key && covered) { label = `On for ${key}`; sub = cov === 'none' ? 'Just for this visit' : ''; }
+  else if (key && covered) {
+    label = `On for ${key}`;
+    sub = [pageCopy(state.page, state.pageAsked), cov === 'none' ? 'Just for this visit' : ''].filter(Boolean).join(' · ');
+  }
   setText($('site-label'), label);
   setText($('site-sub'), sub);
   if (needsProtect && key) setText($('protect-text'), `Bravest isn't on ${key} yet.`);
@@ -99,7 +120,7 @@ export function render(): void {
   setPaused(logo, !!s && cov !== 'restricted' && !needsProtect && !on);
   if (state.engine && logo?.classList.contains('scan-loop')) setScan(logo, 'once');
 
-  const ai = aiCopy(state.engine?.active, best);
+  const ai = aiCopy(state.engine?.active, best, on ? state.page : null);
   setText($('engine-text'), ai.text);
   setText($('engine-cta'), ai.cta);
   $('engine-line').querySelector('.dot')!.setAttribute('data-tone', ai.tone);
@@ -184,6 +205,11 @@ export async function mount(): Promise<void> {
   const readyTimer = setTimeout(ready, 600);
   await loadAll();
   clearTimeout(readyTimer);
+  const root = $('app');
+  const poll = setInterval(() => {
+    if (document.getElementById('app') !== root) { clearInterval(poll); return; }
+    void loadPage();
+  }, 1500);
   if (state.engine?.active === 'layer1') {
     best = adaptReport(await callRaw({ type: 'detect-providers' }, 3000)).options[0] ?? null;
     render();

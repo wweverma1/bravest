@@ -169,7 +169,21 @@ export interface HiddenEntry {
 export type TabCommand =
   | { type: 'reveal'; hash: string }
   | { type: 'rehide'; hash: string }
-  | { type: 'open-review' };
+  | { type: 'open-review' }
+  | { type: 'page-stats' };
+
+export interface PageStats {
+  checked: number;
+  asked: number;
+  hidden: number;
+  last: LastCheck | null;
+}
+
+export interface LastCheck {
+  text: string;
+  ms: number;
+  slop: boolean;
+}
 
 export interface Stats {
   tab: number;
