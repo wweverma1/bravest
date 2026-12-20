@@ -1,5 +1,3 @@
-// Bravest build: esbuild bundles + rule compilation + manifest per target.
-// Usage: node tools/build.mjs --target=chrome|firefox [--watch]
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,12 +15,10 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-// 1. Rules (YAML -> JSON, validated) — bundled into content + background via import.
 const rules = compileRules(root);
 fs.mkdirSync(path.join(root, 'src/generated'), { recursive: true });
 fs.writeFileSync(path.join(root, 'src/generated/rules.json'), JSON.stringify(rules));
 
-// 2. Bundles
 const common = {
   bundle: true,
   minify: !args.watch,
@@ -47,14 +43,12 @@ for (const e of entries) {
   else await esbuild.build(opts);
 }
 
-// 3. Static files
 const copy = (from, to) => { if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true }); };
 copy(path.join(root, 'public'), out);
 for (const f of ['popup.html', 'popup.css']) copy(path.join(root, 'src/popup', f), path.join(out, f));
 if (target === 'chrome') copy(path.join(root, 'src/offscreen/offscreen.html'), path.join(out, 'offscreen.html'));
 copy(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
 
-// 4. Manifest
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 manifest.version = pkg.version;
 if (target === 'firefox') {

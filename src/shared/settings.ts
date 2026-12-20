@@ -1,8 +1,8 @@
 import type { Settings } from './types';
 
 export const REPO_URL = 'https://github.com/wweverma1/bravest';
-/** Buy Me a Coffee link. Single source of truth: change the handle here only. */
-export const BMC_URL = 'https://buymeacoffee.com/REPLACE_ME';
+
+export const SPONSOR_URL = 'https://github.com/sponsors/wweverma1';
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
@@ -25,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = {
   showPill: true,
 };
 
-/** Domain match with subdomain suffix semantics: "example.com" matches "a.example.com". */
 export function domainMatches(host: string, list: readonly string[]): boolean {
   const h = host.toLowerCase().replace(/^www\./, '');
   return list.some((d) => {

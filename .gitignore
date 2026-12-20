@@ -1,6 +1,8 @@
 bravest.md
 node_modules/
 dist/
+dist-firefox/
+src/generated/
 *.zip
 coverage/
 .DS_Store

@@ -1,0 +1,50 @@
+version: 2
+quips:
+  - id: one-mistake
+    text: "Claude, make one mistake."
+  - id: run-out-of-jobs
+    text: "We are gonna run out of jobs."
+  - id: delve
+    text: "Someone just used the word “delve”."
+  - id: tapestry
+    text: "What a rich tapestry."
+  - id: hope-this-helps
+    text: "I hope this helps!"
+  - id: agree
+    text: "Agree?"
+  - id: humbled
+    text: "Humbled and excited to announce."
+  - id: dead-internet
+    text: "Dead internet theory, but make it a feed."
+  - id: most-human
+    text: "You might be the only human on this page."
+  - id: content-farm
+    text: "Somewhere, a content farm is having a great day."
+  - id: em-dash
+    text: "Count the em-dashes — go on."
+  - id: game-changer
+    text: "Another game-changer."
+  - id: nobody-talking
+    text: "Nobody is talking about this."
+  - id: thread
+    text: "🧵 1/27"
+  - id: as-an-ai
+    text: "As an AI language model,"
+  - id: comment-yes
+    text: "Comment “YES” below."
+  - id: unlock
+    text: "Unlock the power of"
+  - id: in-conclusion
+    text: "In conclusion, it is important to note"
+  - id: robots-reading
+    text: "Written by a robot, liked by a robot."
+  - id: prompt-engineer
+    text: "Senior Prompt Engineer, 3 weeks experience."
+  - id: final-final
+    text: "final_final_v2_actually_final.ai"
+  - id: great-question
+    text: "Great question!"
+  - id: ten-x
+    text: "10x your productivity with this one prompt."
+  - id: certainly
+    text: "Certainly! Here's a"
