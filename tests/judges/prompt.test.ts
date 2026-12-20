@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPrompt,
   extractJsonObject,
+  fitVerdictToItem,
   MODEL_REASON_CODES,
   neutralize,
   parseVerdict,
@@ -113,5 +114,17 @@ describe('parseVerdict', () => {
     expect(sanitizeLabel('follow @scammer', 'engagement-bait')).toBe('Engagement bait');
     expect(sanitizeLabel('<b>Generic</b>', 'model-judgement')).toBe('bGeneric/b');
     expect(sanitizeLabel(12, 'clean')).toBe('Looks fine');
+  });
+});
+
+describe('fitVerdictToItem', () => {
+  const v = { isSlop: true, confidence: 0.8, reasonCode: 'ai-voiceover' as const, shortLabel: 'AI voiceover compilation', layer: 2 as const };
+
+  it('keeps the voiceover reason for videos', () => {
+    expect(fitVerdictToItem(v, 'video')).toEqual(v);
+  });
+
+  it('replaces a voiceover reason on text posts', () => {
+    expect(fitVerdictToItem(v, 'post')).toMatchObject({ isSlop: true, reasonCode: 'model-judgement' });
   });
 });

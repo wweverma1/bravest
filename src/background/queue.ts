@@ -1,5 +1,6 @@
 import type { ContentItem, HeuristicResult, Settings, SlopJudge, Verdict } from '../shared/types';
 import { canSendToJudge } from '../judges/registry';
+import { fitVerdictToItem } from '../judges/prompt';
 
 export const MAX_BATCH = 32;
 export const BYOK_PER_MINUTE = 30;
@@ -170,7 +171,7 @@ export class JudgeQueue {
       ]);
       if (verdict) {
         const { usage: _usage, ...rest } = verdict;
-        const stored: Verdict = { ...rest, layer: 2, engine: verdict.engine ?? judge.id };
+        const stored: Verdict = fitVerdictToItem({ ...rest, layer: 2, engine: verdict.engine ?? judge.id }, x.item.kind);
         try {
           await this.deps.cache().put([{ hash: x.item.hash, verdict: stored }]);
         } catch {

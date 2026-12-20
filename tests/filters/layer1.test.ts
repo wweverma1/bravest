@@ -190,3 +190,19 @@ describe('short structured human posts', () => {
     expect(r.signals.some((s) => s.detail?.includes('vocab-delve'))).toBe(false);
   });
 });
+
+describe('video-only patterns', () => {
+  const title = 'AITAH for being upset about what happened a few nights ago?';
+  const text = 'Just some background info first: my husband and I have been together for 8 years. He has always been the type of person that loves to work and prioritizes it over everything.';
+
+  it('does not treat a real AITAH post on Reddit as an AI voiceover', () => {
+    const r = score({ kind: 'post', domain: 'www.reddit.com', title, text });
+    expect(r.signals.some((s) => s.code === 'ai-voiceover')).toBe(false);
+    expect(r.score).toBeLessThan(SENSITIVITY_THRESHOLD.strict.uncertain);
+  });
+
+  it('still flags reddit story compilations on YouTube', () => {
+    const r = score({ kind: 'video', domain: 'www.youtube.com', title: '3 Hours of AITAH Reddit Stories to Fall Asleep To' });
+    expect(r.signals.some((s) => s.code === 'ai-voiceover')).toBe(true);
+  });
+});

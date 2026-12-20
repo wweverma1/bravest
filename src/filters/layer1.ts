@@ -136,6 +136,14 @@ const WORD_RE = /[\p{L}\p{N}'’-]+/gu;
 
 const VOCAB_PREFIX = '· vocab-';
 const STRONG_PATTERN_WEIGHT = 0.2;
+const TITLE_KINDS = new Set<ContentItem['kind']>(['video', 'article', 'search-result']);
+const VIDEO_ONLY_LABEL = 'AI voiceover compilation';
+
+function patternFits(p: { code: ReasonCode; label: string }, kind: ContentItem['kind']): boolean {
+  if (p.code !== 'ai-voiceover') return true;
+  if (p.label === VIDEO_ONLY_LABEL) return kind === 'video';
+  return TITLE_KINDS.has(kind);
+}
 
 const PROVENANCE_RE = /(?:^|[.!?:]\s+|\n)(as an ai language model,|i cannot fulfill (?:this|that|your) request|i'?m sorry,? but i (?:can(?:no|')t|am unable to) (?:assist|help|fulfill|comply)(?: you)? with (?:this|that|your) request|as of my last (?:knowledge )?update|my knowledge cut-?off (?:date )?is)/i;
 const REGENERATE_RE = /(?:^|\n)\s*regenerate response\s*$/i;
@@ -579,6 +587,7 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
   let patternSignals: Signal[] = [];
   const unquoted = body.includes('"') || body.includes('“') ? body.replace(QUOTED_SPAN_RE, '$1 ') : body;
   for (const p of rules.patterns) {
+    if (!patternFits(p, item.kind)) continue;
     if (p.re.test(unquoted)) patternSignals.push({ code: p.code, weight: p.weight, detail: `${p.label} · ${p.id}`, ruleId: `pattern:${p.id}` });
   }
   if (meta) patternSignals = dampMeta(patternSignals);
