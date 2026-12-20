@@ -18,6 +18,13 @@ export interface QueueDeps {
   fetchImages?(urls: string[]): Promise<string[]>;
   now?(): number;
   byokPerMinute?: number;
+  allowJudge?(judge: SlopJudge, settings: Settings): Promise<boolean>;
+  onKeptLocal?(n: number): void;
+  onActivity?(tabId: number, state: 'start' | 'idle'): void;
+}
+
+export interface BatchContext {
+  tabId?: number;
 }
 
 export type JudgeRequestItem = { item: ContentItem; heuristics: HeuristicResult };
@@ -76,7 +83,7 @@ export class JudgeQueue {
     return true;
   }
 
-  async judgeBatch(items: JudgeRequestItem[]): Promise<(Verdict | null)[]> {
+  async judgeBatch(items: JudgeRequestItem[], ctx: BatchContext = {}): Promise<(Verdict | null)[]> {
     const list = Array.isArray(items) ? items : [];
     const out: (Verdict | null)[] = list.map(() => null);
     const valid = list
@@ -98,17 +105,31 @@ export class JudgeQueue {
       if (hit) out[x.i] = hit;
       return !hit;
     });
+    const cacheHits = valid.length - pending.length;
+    if (cacheHits) this.deps.onKeptLocal?.(cacheHits);
     if (!pending.length) return out;
 
     const judge = await this.deps.resolveJudge(settings);
     if (!judge) return out;
+    if (this.deps.allowJudge && !(await this.deps.allowJudge(judge, settings))) return out;
 
-    await Promise.all(
-      pending.map(async (x) => {
-        if (!canSendToJudge(judge, x.item, settings)) return;
-        out[x.i] = await this.dedupe(x.item.hash, () => this.judgeOne(judge, x));
-      }),
-    );
+    const sendable = pending.filter((x) => canSendToJudge(judge, x.item, settings));
+    if (!sendable.length) return out;
+    const tabId = ctx.tabId !== undefined && ctx.tabId >= 0 ? ctx.tabId : undefined;
+    if (tabId !== undefined) this.deps.onActivity?.(tabId, 'start');
+    try {
+      await Promise.all(
+        sendable.map(async (x) => {
+          out[x.i] = await this.dedupe(x.item.hash, () => this.judgeOne(judge, x, settings));
+        }),
+      );
+    } finally {
+      if (tabId !== undefined) this.deps.onActivity?.(tabId, 'idle');
+    }
+    if (!judge.remote) {
+      const local = sendable.filter((x) => out[x.i]).length;
+      if (local) this.deps.onKeptLocal?.(local);
+    }
     return out;
   }
 
@@ -120,11 +141,12 @@ export class JudgeQueue {
     return p;
   }
 
-  private async judgeOne(judge: SlopJudge, x: JudgeRequestItem): Promise<Verdict | null> {
+  private async judgeOne(judge: SlopJudge, x: JudgeRequestItem, settings: Settings): Promise<Verdict | null> {
     const release = await this.semaphore(judge).acquire();
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      if (this.deps.allowJudge && !(await this.deps.allowJudge(judge, settings))) return null;
       if (judge.remote && !this.takeRemoteToken()) return null;
       const images =
         judge.multimodal && x.item.mediaUrls?.length && this.deps.fetchImages ? await this.deps.fetchImages(x.item.mediaUrls) : undefined;
@@ -135,11 +157,20 @@ export class JudgeQueue {
         }, judge.remote ? REMOTE_HARD_TIMEOUT_MS : LOCAL_HARD_TIMEOUT_MS);
       });
       const verdict = await Promise.race([
-        judge.judge({ item: x.item, heuristics: x.heuristics, images: images?.length ? images : undefined }, ctrl.signal),
+        judge.judge(
+          {
+            item: x.item,
+            heuristics: x.heuristics,
+            images: images?.length ? images : undefined,
+            customPrompt: settings.customPrompt || undefined,
+          },
+          ctrl.signal,
+        ),
         hardTimeout,
       ]);
       if (verdict) {
-        const stored: Verdict = { ...verdict, layer: 2, engine: verdict.engine ?? judge.id };
+        const { usage: _usage, ...rest } = verdict;
+        const stored: Verdict = { ...rest, layer: 2, engine: verdict.engine ?? judge.id };
         try {
           await this.deps.cache().put([{ hash: x.item.hash, verdict: stored }]);
         } catch {

@@ -37,7 +37,7 @@ export function compileQuips(root) {
   const file = path.join(root, 'quips', 'quips.yaml');
   const quips = validateQuips(YAML.parse(fs.readFileSync(file, 'utf8')));
   const now = new Date();
-  const version = `${now.getUTCFullYear()}.${now.getUTCMonth() + 1}.${now.getUTCDate()}-${fnv1a(JSON.stringify(quips))}`;
+  const version = `${now.getUTCFullYear()}.${String(now.getUTCMonth() + 1).padStart(2, '0')}.${String(now.getUTCDate()).padStart(2, '0')}-${fnv1a(JSON.stringify(quips))}`;
   return { version, quips };
 }
 

@@ -83,9 +83,10 @@ export interface HeuristicResult {
 
 export type Mode = 'off' | 'dim' | 'collapse' | 'hide';
 export type Sensitivity = 'chill' | 'balanced' | 'strict';
-export type EngineId = 'layer1' | 'nano' | 'ollama' | 'llamacpp' | 'transformers' | 'byok';
+export type EngineId = 'layer1' | 'nano' | 'ollama' | 'llamacpp' | 'lmstudio' | 'transformers' | 'byok';
 export type EnginePref = 'auto' | EngineId;
 export type ThemeId = 'vellum' | 'spartan';
+export type PlaceholderStyle = 'stack' | 'quip' | 'mix';
 
 export interface ByokConfig {
   baseUrl: string;
@@ -114,6 +115,8 @@ export interface Settings {
   quipsInStubs: boolean;
   customPrompt: string;
   collapseAiOverviews: boolean;
+  onboardingDone: boolean;
+  placeholderStyle: PlaceholderStyle;
 }
 
 export const SENSITIVITY_THRESHOLD: Record<Sensitivity, { slop: number; uncertain: number }> = {
@@ -247,7 +250,9 @@ export type Request =
   | { type: 'audit-sample'; n: number }
   | { type: 'audit-answer'; hash: string; correct: boolean }
   | { type: 'test-prompt'; customPrompt: string; sample: string }
-  | { type: 'get-author-snapshot' };
+  | { type: 'get-author-snapshot' }
+  | { type: 'detect-providers' }
+  | { type: 'openrouter-connect' };
 
 export interface AuthorStats {
   slopEvidence: number;
@@ -278,6 +283,8 @@ export interface ResponseMap {
   'audit-answer': { ok: true };
   'test-prompt': { verdict: Verdict | null; engine: EngineId; error?: string };
   'get-author-snapshot': Record<string, AuthorStats>;
+  'detect-providers': DetectReport;
+  'openrouter-connect': { ok: boolean; model?: string; error?: string };
 }
 
 export interface Adapter {
@@ -296,4 +303,29 @@ export interface CompiledRules {
   authors: { platform: string; id: string }[];
   patterns: { id: string; source: string; flags: string; weight: number; code: ReasonCode; label: string }[];
   templates?: { id: string; simhash: string; maxDistance: number; label: string }[];
+}
+
+export type HostOs = 'mac' | 'windows' | 'linux' | 'other';
+export type ProviderId = 'nano' | 'ollama' | 'llamacpp' | 'lmstudio' | 'openrouter';
+export type ProviderState = 'ready' | 'fixable' | 'install';
+export type ProviderAction = 'use' | 'nano-download' | 'open-url' | 'openrouter-connect' | 'copy-command' | 'retry';
+
+export interface ProviderOption {
+  provider: ProviderId;
+  engine: EngineId;
+  state: ProviderState;
+  title: string;
+  detail: string;
+  fix?: string;
+  action: ProviderAction;
+  url?: string;
+  command?: string;
+  model?: string;
+  models?: string[];
+}
+
+export interface DetectReport {
+  os: HostOs;
+  options: ProviderOption[];
+  checkedAt: number;
 }

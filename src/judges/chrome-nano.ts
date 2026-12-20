@@ -1,5 +1,5 @@
 import type { EngineStatus, JudgeInput, SlopJudge, Verdict } from '../shared/types';
-import { buildPrompt, parseVerdict, SYSTEM_PROMPT, VERDICT_SCHEMA } from './prompt';
+import { buildPrompt, parseVerdict, SYSTEM_PROMPT, systemPromptFor, VERDICT_SCHEMA } from './prompt';
 import type { OffscreenTransport } from './offscreen-protocol';
 
 type LMParams = { defaultTopK?: number; maxTopK?: number; defaultTemperature?: number; maxTemperature?: number };
@@ -88,6 +88,7 @@ export class NanoEngine {
   private imageBase: Promise<LMSession> | null = null;
   private imageUnsupported = false;
   private progress: number | undefined;
+  private system = SYSTEM_PROMPT;
 
   constructor(private readonly scope: object = globalThis) {}
 
@@ -125,11 +126,20 @@ export class NanoEngine {
     return lm.create({
       ...io,
       ...(await samplingOptions(lm)),
-      initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+      initialPrompts: [{ role: 'system', content: this.system }],
       monitor: progressMonitor((loaded) => {
         this.progress = loaded;
       }),
     });
+  }
+
+  private useSystem(system: string): void {
+    if (system === this.system) return;
+    this.system = system;
+    const old = [this.base, this.imageBase];
+    this.base = null;
+    this.imageBase = null;
+    for (const p of old) void p?.then((x) => x.destroy()).catch(() => undefined);
   }
 
   private session(image: boolean): Promise<LMSession> {
@@ -165,6 +175,7 @@ export class NanoEngine {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
+      this.useSystem(systemPromptFor(input.customPrompt));
       const images = this.imageUnsupported ? [] : (input.images ?? []).slice(0, 2);
       const blobs = (await Promise.all(images.map(dataUrlToBlob))).filter((b): b is Blob => !!b);
       let base: LMSession;

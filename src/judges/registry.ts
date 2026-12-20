@@ -1,4 +1,4 @@
-import type { ContentItem, EngineId, EngineStatus, Settings, SlopJudge } from '../shared/types';
+import type { ContentItem, EngineId, EngineStatus, JudgeUsage, Settings, SlopJudge } from '../shared/types';
 import { domainMatches } from '../shared/settings';
 import type { FetchLike } from './http';
 import type { OffscreenTransport } from './offscreen-protocol';
@@ -7,9 +7,10 @@ import { createLlamaCppJudge } from './llama-cpp';
 import { createOllamaJudge, type OllamaJudge } from './ollama';
 import { createOpenAiCompatJudge } from './openai-compat';
 import { createTransformersJudge } from './transformers';
+import { createLmStudioJudge, LMSTUDIO_ENGINE } from './lmstudio';
 
-export const AUTO_ORDER: EngineId[] = ['nano', 'llamacpp', 'ollama', 'transformers'];
-export const ALL_ENGINES: EngineId[] = ['nano', 'llamacpp', 'ollama', 'transformers', 'byok'];
+export const AUTO_ORDER: EngineId[] = ['nano', 'llamacpp', 'ollama', LMSTUDIO_ENGINE, 'transformers'];
+export const ALL_ENGINES: EngineId[] = ['nano', 'llamacpp', 'ollama', LMSTUDIO_ENGINE, 'transformers', 'byok'];
 export const STATUS_TTL_MS = 30_000;
 
 export interface RegistryDeps {
@@ -17,6 +18,7 @@ export interface RegistryDeps {
   offscreen: OffscreenTransport | null;
   fetchImpl?: FetchLike;
   hasOrigin?(pattern: string): Promise<boolean>;
+  onUsage?(usage: JudgeUsage, settings: Settings): void;
   now?(): number;
   ttlMs?: number;
 }
@@ -75,8 +77,10 @@ export function createRegistry(deps: RegistryDeps): Registry {
         return createLlamaCppJudge(s.llamacpp, fetchImpl);
       case 'transformers':
         return createTransformersJudge(deps.offscreen, { allowDownload: s.engine === 'transformers' });
+      case LMSTUDIO_ENGINE:
+        return createLmStudioJudge({}, fetchImpl);
       case 'byok':
-        return createOpenAiCompatJudge(s.byok, { fetchImpl, hasOrigin: deps.hasOrigin });
+        return createOpenAiCompatJudge(s.byok, { fetchImpl, hasOrigin: deps.hasOrigin, onUsage: deps.onUsage ? (u) => deps.onUsage?.(u, s) : undefined });
       default:
         return null;
     }

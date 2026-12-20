@@ -1,4 +1,4 @@
-import type { Settings } from '../shared/types';
+import { CUSTOM_PROMPT_MAX_CHARS, type PlaceholderStyle, type Settings, type ThemeId } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import { readKey, updateKey } from './storage';
 
@@ -23,9 +23,32 @@ function mergeInto(base: unknown, patch: unknown): unknown {
   return typeof patch === typeof base ? patch : base;
 }
 
+const THEMES: readonly ThemeId[] = ['vellum', 'spartan'];
+const PLACEHOLDER_STYLES: readonly PlaceholderStyle[] = ['stack', 'quip', 'mix'];
+const LEGACY_THEMES: Record<string, ThemeId> = { dark: 'spartan', light: 'vellum' };
+
+const nonNegative = (n: number, fallback: number): number => (Number.isFinite(n) && n >= 0 ? n : fallback);
+
+function normalize(s: Settings): Settings {
+  const theme = THEMES.includes(s.theme) ? s.theme : LEGACY_THEMES[String(s.theme)] ?? DEFAULT_SETTINGS.theme;
+  const d = DEFAULT_SETTINGS.byok;
+  return {
+    ...s,
+    theme,
+    placeholderStyle: PLACEHOLDER_STYLES.includes(s.placeholderStyle) ? s.placeholderStyle : DEFAULT_SETTINGS.placeholderStyle,
+    customPrompt: s.customPrompt.slice(0, CUSTOM_PROMPT_MAX_CHARS),
+    byok: {
+      ...s.byok,
+      inputPricePerMTok: nonNegative(s.byok.inputPricePerMTok, d.inputPricePerMTok),
+      outputPricePerMTok: nonNegative(s.byok.outputPricePerMTok, d.outputPricePerMTok),
+      dailyBudgetUsd: nonNegative(s.byok.dailyBudgetUsd, d.dailyBudgetUsd),
+    },
+  };
+}
+
 export function mergeSettings(stored: unknown, patch?: unknown): Settings {
-  const withStored = mergeInto(structuredClone(DEFAULT_SETTINGS), stored) as Settings;
-  return patch === undefined ? withStored : (mergeInto(withStored, patch) as Settings);
+  const withStored = normalize(mergeInto(structuredClone(DEFAULT_SETTINGS), stored) as Settings);
+  return patch === undefined ? withStored : normalize(mergeInto(withStored, patch) as Settings);
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -45,6 +68,6 @@ export function redactForContentScript(s: Settings): Settings {
 }
 
 export function sanitizePatchFromContentScript(patch: Partial<Settings>): Partial<Settings> {
-  const { byok: _byok, ollama: _ollama, llamacpp: _llamacpp, engine: _engine, sensitiveDomains: _sensitive, ...rest } = patch;
+  const { byok: _byok, ollama: _ollama, llamacpp: _llamacpp, engine: _engine, sensitiveDomains: _sensitive, customPrompt: _prompt, ...rest } = patch;
   return rest;
 }

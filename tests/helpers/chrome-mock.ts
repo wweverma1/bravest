@@ -92,6 +92,7 @@ export function createChromeMock(opts: ChromeMockOptions = {}) {
       setBadgeText: vi.fn(async () => undefined),
       setBadgeBackgroundColor: vi.fn(async () => undefined),
       setBadgeTextColor: vi.fn(async () => undefined),
+      setIcon: vi.fn(async (_details: unknown) => undefined),
     },
     alarms: {
       create: vi.fn(async (name: string, info: { delayInMinutes?: number; periodInMinutes?: number }) => {
@@ -128,6 +129,7 @@ export function createChromeMock(opts: ChromeMockOptions = {}) {
     tabs: {
       sendMessage: vi.fn(async () => undefined as unknown),
       query: vi.fn(async () => [] as unknown[]),
+      create: vi.fn(async (_props: { url?: string }) => ({ id: 1000 }) as unknown),
       onUpdated: createEvent(),
       onRemoved: createEvent(),
     },

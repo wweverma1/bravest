@@ -3,6 +3,7 @@ import { enableTab, GENERIC_SCRIPT_ID, STATIC_SITE_MATCHES, syncGenericContentSc
 import { hostOf, MENU_MARK_DOMAIN, MENU_PAUSE_SITE, menuPatch, createContextMenus } from '../../src/background/menus';
 import { addCount, badgeText, clearTabCount, getStats, localDay } from '../../src/background/stats';
 import { clearTabLog, hiddenLog, logHidden } from '../../src/background/hidden-log';
+import { recordHiddenImpact } from '../../src/background/impact';
 import { mergeSettings } from '../../src/background/settings';
 import { resetMemoryStorage } from '../../src/background/storage';
 import { scaledSize } from '../../src/background/images';
@@ -40,6 +41,20 @@ describe('generic adapter registration', () => {
     expect(await enableTab(3)).toEqual({ ok: false, error: 'Cannot access a chrome:// URL' });
     expect(await enableTab(-1)).toMatchObject({ ok: false });
   });
+
+  it('keeps a single protected site after reload and drops it when access is revoked', async () => {
+    (chrome.tabs as unknown as { get: (id: number) => Promise<{ url: string }> }).get = async () => ({ url: 'https://news.example.org/story/1' });
+    chrome.permissions._granted.add('https://news.example.org/*');
+    expect(await enableTab(4)).toEqual({ ok: true });
+    expect(chrome.scripting._registered).toHaveLength(1);
+    expect(chrome.scripting._registered[0].matches).toEqual(['https://news.example.org/*']);
+    chrome.permissions._granted.add('<all_urls>');
+    expect(await syncGenericContentScript()).toBe('registered');
+    expect(chrome.scripting._registered[0].matches).toEqual(['<all_urls>']);
+    chrome.permissions._granted.clear();
+    expect(await syncGenericContentScript()).toBe('unregistered');
+    expect(chrome.scripting._registered).toHaveLength(0);
+  });
 });
 
 describe('context menus', () => {
@@ -69,11 +84,19 @@ describe('stats and tab lifecycle', () => {
   });
   afterEach(() => uninstallChromeMock());
 
-  it('rolls the daily counter over at midnight', async () => {
-    await addCount(1, 4, new Date(2026, 11, 20, 23, 0));
-    await addCount(1, 2, new Date(2026, 11, 21, 0, 5));
+  it('derives today/all-time from the impact roll-up and rolls over at midnight; tab count comes from count', async () => {
+    const e = (hash: string) => ({ hash, kind: 'post' as const, domain: 'x.com', snippet: '', verdict: { isSlop: true, confidence: 1, reasonCode: 'rule-domain' as const, shortLabel: 'x', layer: 1 as const }, signals: [], ts: 1 });
+    await recordHiddenImpact([e('a'), e('b'), e('c'), e('d')], new Date(2026, 11, 20, 23, 0).getTime());
+    await recordHiddenImpact([e('a'), e('z')], new Date(2026, 11, 21, 0, 5).getTime());
+    await addCount(1, 6);
     const s = await getStats(1, new Date(2026, 11, 21, 1, 0));
     expect(s).toMatchObject({ today: 2, allTime: 6, day: '2026-12-21', tab: 6 });
+  });
+
+  it('seeds impact from the legacy stats counter once', async () => {
+    chrome.storage.local.data.stats = { today: 3, allTime: 150, day: '2026-12-21' };
+    const s = await getStats(undefined, new Date(2026, 11, 21, 9, 0));
+    expect(s).toMatchObject({ today: 3, allTime: 150 });
   });
 
   it('clears per-tab counts, badge and review log', async () => {
@@ -96,7 +119,7 @@ describe('stats and tab lifecycle', () => {
   it('ignores bogus counts', async () => {
     await addCount(1, -5);
     await addCount(1, Number.NaN);
-    expect((await getStats(1)).allTime).toBe(0);
+    expect((await getStats(1)).tab).toBe(0);
   });
 });
 
@@ -104,9 +127,12 @@ describe('settings merge', () => {
   it('fills missing keys, keeps valid stored values, drops wrong types', () => {
     const s = mergeSettings({ enabled: 'yes', theme: 'dark', blockedDomains: ['a.com', 3, ' b.com '], byok: { model: 'x' } });
     expect(s.enabled).toBe(true);
-    expect(s.theme).toBe('dark');
+    expect(s.theme).toBe('spartan');
     expect(s.blockedDomains).toEqual(['a.com', 'b.com']);
-    expect(s.byok).toEqual({ baseUrl: '', apiKey: '', model: 'x' });
+    expect(s.byok).toEqual({ ...DEFAULT_SETTINGS.byok, model: 'x' });
+    expect(mergeSettings({ theme: 'neon' }).theme).toBe('vellum');
+    expect(mergeSettings({ customPrompt: 'x'.repeat(5000) }).customPrompt).toHaveLength(1000);
+    expect(mergeSettings({ byok: { dailyBudgetUsd: -3, inputPricePerMTok: Number.NaN } }).byok).toMatchObject({ dailyBudgetUsd: 0, inputPricePerMTok: 0 });
     expect(mergeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(mergeSettings('garbage')).toEqual(DEFAULT_SETTINGS);
   });

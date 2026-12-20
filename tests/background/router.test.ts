@@ -90,7 +90,7 @@ describe('background router', () => {
     expect(s.sensitivity).toBe('balanced');
     expect((s as any).bogus).toBeUndefined();
     const next = (await t.send({ type: 'set-settings', patch: { byok: { apiKey: 'sk-1234567890' }, sensitivity: 'strict', mode: 42 } })) as Settings;
-    expect(next.byok).toEqual({ baseUrl: '', apiKey: 'sk-1234567890', model: '' });
+    expect(next.byok).toEqual({ ...DEFAULT_SETTINGS.byok, apiKey: 'sk-1234567890' });
     expect(next.sensitivity).toBe('strict');
     expect(next.mode).toBe('hide');
     expect(t.onSettingsChanged).toHaveBeenCalled();
@@ -126,12 +126,14 @@ describe('background router', () => {
     expect(t.cache.map.get('f2')).toMatchObject({ isSlop: true, reasonCode: 'user-override' });
   });
 
-  it('count updates tab/today/all-time stats and the badge', async () => {
+  it('count drives the tab badge while today/all-time derive from log-hidden', async () => {
     await t.send({ type: 'count', n: 3 }, content(7));
     await t.send({ type: 'count', n: 2 }, content(7));
     await t.send({ type: 'count', n: 1 }, content(8));
+    await t.send({ type: 'log-hidden', entries: [entry('c1'), entry('c2'), entry('c3')] }, content(7));
+    await t.send({ type: 'log-hidden', entries: [entry('c3'), entry('c4')] }, content(8));
     const s = (await t.send({ type: 'get-stats', tabId: 7 })) as any;
-    expect(s).toMatchObject({ tab: 5, today: 6, allTime: 6 });
+    expect(s).toMatchObject({ tab: 5, today: 4, allTime: 4 });
     expect(t.chrome.action.setBadgeText).toHaveBeenLastCalledWith({ tabId: 8, text: '1' });
     expect(t.chrome.action.setBadgeBackgroundColor).toHaveBeenCalledWith({ tabId: 7, color: BADGE_COLOR });
     expect(((await t.send({ type: 'get-stats' }, content(8))) as any).tab).toBe(1);

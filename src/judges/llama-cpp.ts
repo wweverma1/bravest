@@ -90,7 +90,7 @@ export function createLlamaCppJudge(cfg: LlamaCppConfig, fetchImpl: FetchLike = 
           engine: 'llamacpp',
           images: ident?.vision ? input.images : undefined,
           formatMemo,
-          extraBody: { cache_prompt: true },
+          extraBody: { cache_prompt: true, chat_template_kwargs: { enable_thinking: false } },
         },
         signal,
       );

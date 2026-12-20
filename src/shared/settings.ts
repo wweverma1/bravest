@@ -26,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   quipsInStubs: true,
   customPrompt: '',
   collapseAiOverviews: false,
+  onboardingDone: false,
+  placeholderStyle: 'mix',
 };
 
 export function domainMatches(host: string, list: readonly string[]): boolean {

@@ -21,6 +21,19 @@ interface TagsResponse {
 
 const norm = (m: string) => (m.includes(':') ? m : `${m}:latest`);
 
+export const PREFERRED_OLLAMA_MODELS = ['qwen3:4b', 'qwen3:1.7b', 'gemma3:4b', 'qwen3:0.6b'];
+
+export function pickOllamaModel(installed: string[], configured: string): { model: string; fallback: boolean } | null {
+  if (!installed.length) return null;
+  const wanted = configured ? installed.find((m) => norm(m) === norm(configured)) : undefined;
+  if (wanted) return { model: wanted, fallback: false };
+  for (const pref of PREFERRED_OLLAMA_MODELS) {
+    const hit = installed.find((m) => norm(m) === norm(pref));
+    if (hit) return { model: hit, fallback: true };
+  }
+  return { model: installed[0], fallback: true };
+}
+
 export function createOllamaJudge(cfg: OllamaConfig, fetchImpl: FetchLike = fetch.bind(globalThis)): OllamaJudge {
   const base = trimSlash(cfg.baseUrl || 'http://localhost:11434');
   let chosenModel: string | null = null;
@@ -76,8 +89,8 @@ export function createOllamaJudge(cfg: OllamaConfig, fetchImpl: FetchLike = fetc
         return describe(e);
       }
       if (!models.length) return { state: 'unavailable', detail: 'Ollama is running but has no models. Run: ollama pull ' + cfg.model };
-      const wanted = cfg.model ? models.find((m) => norm(m) === norm(cfg.model)) : undefined;
-      const model = wanted ?? models[0];
+      const picked = pickOllamaModel(models, cfg.model)!;
+      const model = picked.model;
       if (model !== chosenModel) {
         chosenModel = model;
         await detectVision(model);
@@ -85,7 +98,7 @@ export function createOllamaJudge(cfg: OllamaConfig, fetchImpl: FetchLike = fetc
       return {
         state: 'ready',
         model,
-        detail: wanted || !cfg.model ? undefined : `${cfg.model} not installed; using ${model}`,
+        detail: !picked.fallback ? undefined : cfg.model ? `${cfg.model} not installed; auto-picked ${model}` : `Auto-picked ${model}`,
       };
     },
 

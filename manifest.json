@@ -20,16 +20,31 @@
       "128": "assets/icon-128.png"
     }
   },
-  "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "activeTab", "scripting", "offscreen", "alarms", "contextMenus"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "offscreen",
+    "alarms",
+    "contextMenus",
+    "identity"
+  ],
   "host_permissions": [
     "http://localhost:11434/*",
     "http://127.0.0.1:11434/*",
     "http://localhost:8080/*",
     "http://127.0.0.1:8080/*",
-    "https://raw.githubusercontent.com/wweverma1/bravest/*"
+    "https://raw.githubusercontent.com/wweverma1/bravest/*",
+    "http://localhost:1234/*",
+    "http://127.0.0.1:1234/*"
   ],
-  "optional_host_permissions": ["<all_urls>"],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -43,7 +58,9 @@
         "https://www.google.com/search*",
         "https://medium.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],

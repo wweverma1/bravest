@@ -1,10 +1,11 @@
-import type { ByokConfig, EngineStatus, JudgeInput, SlopJudge, Verdict } from '../shared/types';
+import type { ByokConfig, EngineStatus, JudgeInput, JudgeUsage, SlopJudge, Verdict } from '../shared/types';
 import { CLOUD_TIMEOUT_MS, fetchJson, JudgeHttpError, trimSlash, type FetchLike } from './http';
 import { openAiChatJudge, type ResponseFormatMode } from './openai-chat';
 
 export interface OpenAiCompatDeps {
   fetchImpl?: FetchLike;
   hasOrigin?: (originPattern: string) => Promise<boolean>;
+  onUsage?: (usage: JudgeUsage) => void;
 }
 
 export function originPattern(baseUrl: string): string | null {
@@ -68,6 +69,7 @@ export function createOpenAiCompatJudge(cfg: ByokConfig, deps: OpenAiCompatDeps 
             timeoutMs: CLOUD_TIMEOUT_MS,
             engine: 'byok',
             formatMemo,
+            onUsage: deps.onUsage,
           },
           signal,
         );

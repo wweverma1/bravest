@@ -1,4 +1,4 @@
-import type { EngineId, JudgeInput, Verdict } from '../shared/types';
+import type { EngineId, JudgeInput, JudgeUsage, Verdict } from '../shared/types';
 import { buildPrompt, parseVerdict, VERDICT_SCHEMA } from './prompt';
 import { fetchJson, JudgeHttpError, type FetchLike } from './http';
 
@@ -17,6 +17,7 @@ export interface OpenAiChatOptions {
   images?: string[];
   formatMemo: { mode: ResponseFormatMode };
   extraBody?: Record<string, unknown>;
+  onUsage?(usage: JudgeUsage): void;
 }
 
 function responseFormat(mode: ResponseFormatMode): Record<string, unknown> | undefined {
@@ -28,6 +29,28 @@ function responseFormat(mode: ResponseFormatMode): Record<string, unknown> | und
 
 interface ChatResponse {
   choices?: { message?: { content?: unknown } }[];
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown };
+}
+
+const ESTIMATE_CHARS_PER_TOKEN = 4;
+
+const nonNegativeNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+
+export function readUsage(res: ChatResponse | null | undefined, sentChars: number, replyChars: number): JudgeUsage {
+  const u = res?.usage;
+  const input = nonNegativeNumber(u?.prompt_tokens);
+  const output = nonNegativeNumber(u?.completion_tokens);
+  const cost = nonNegativeNumber(u?.cost);
+  if (input !== null && output !== null) {
+    return cost !== null ? { inputTokens: input, outputTokens: output, costUsd: cost, estimated: false } : { inputTokens: input, outputTokens: output, estimated: false };
+  }
+  const estimate: JudgeUsage = {
+    inputTokens: input ?? Math.ceil(sentChars / ESTIMATE_CHARS_PER_TOKEN),
+    outputTokens: output ?? Math.ceil(replyChars / ESTIMATE_CHARS_PER_TOKEN),
+    estimated: true,
+  };
+  if (cost !== null) return { ...estimate, costUsd: cost, estimated: false };
+  return estimate;
 }
 
 function contentText(c: unknown): string | null {
@@ -70,7 +93,10 @@ export async function openAiChatJudge(input: JudgeInput, o: OpenAiChatOptions, s
       });
       o.formatMemo.mode = mode;
       const text = contentText(res?.choices?.[0]?.message?.content);
-      return text == null ? null : parseVerdict(text, o.engine);
+      const usage = readUsage(res, p.system.length + p.user.length, text?.length ?? 0);
+      o.onUsage?.(usage);
+      const verdict = text == null ? null : parseVerdict(text, o.engine);
+      return verdict ? { ...verdict, usage } : null;
     } catch (e) {
       if (e instanceof JudgeHttpError && (e.status === 400 || e.status === 422) && idx < ORDER.length - 1) continue;
       throw e;

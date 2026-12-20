@@ -20,14 +20,15 @@ describe('ollama judge', () => {
     expect(await j.status()).toEqual({ state: 'error', detail: OLLAMA_ORIGINS_HINT });
   });
 
-  it('detects installed models and falls back to the first one', async () => {
+  it('detects installed models and auto-picks a preferred one when the configured model is missing', async () => {
     const f = mockFetch({
       [`${O}/api/tags`]: () => json({ models: [{ name: 'llama3.2:3b' }, { name: 'gemma3:4b' }] }),
       [`POST ${O}/api/show`]: () => json({ capabilities: ['completion', 'vision'] }),
     });
     const j = createOllamaJudge({ baseUrl: O + '/', model: 'qwen3:1.7b' }, f);
     const s = await j.status();
-    expect(s).toMatchObject({ state: 'ready', model: 'llama3.2:3b' });
+    expect(s).toMatchObject({ state: 'ready', model: 'gemma3:4b' });
+    expect(s.detail).toMatch(/qwen3:1.7b not installed; auto-picked gemma3:4b/);
     expect(await j.models()).toEqual(['llama3.2:3b', 'gemma3:4b']);
     expect(j.multimodal).toBe(true);
   });

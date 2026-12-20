@@ -1,4 +1,5 @@
-import type { HiddenEntry } from '../shared/types';
+import type { EngineId, HiddenEntry, Verdict } from '../shared/types';
+import { knownReason } from './platform';
 import { readKey, removeKey, updateKey } from './storage';
 
 export const HIDDEN_LOG_PREFIX = 'hiddenLog:';
@@ -6,6 +7,21 @@ export const MAX_ENTRIES_PER_TAB = 300;
 const SNIPPET_MAX = 200;
 
 export const hiddenLogKey = (tabId: number) => `${HIDDEN_LOG_PREFIX}${tabId}`;
+
+const ENGINE_IDS: readonly string[] = ['layer1', 'nano', 'ollama', 'llamacpp', 'transformers', 'byok', 'lmstudio'];
+
+function sanitizeVerdict(v: Verdict): Verdict {
+  const confidence = Number(v.confidence);
+  const out: Verdict = {
+    isSlop: v.isSlop,
+    confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0,
+    reasonCode: knownReason(v.reasonCode),
+    shortLabel: typeof v.shortLabel === 'string' ? v.shortLabel.slice(0, 64) : '',
+    layer: v.layer === 2 ? 2 : 1,
+  };
+  if (typeof v.engine === 'string' && ENGINE_IDS.includes(v.engine)) out.engine = v.engine as EngineId;
+  return out;
+}
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
 
@@ -23,7 +39,7 @@ export function sanitizeEntry(raw: unknown): HiddenEntry | null {
     snippet: str(e.snippet, SNIPPET_MAX) ?? '',
     authorId: str(e.authorId, 200),
     linkDomain: str(e.linkDomain, 253),
-    verdict: e.verdict,
+    verdict: sanitizeVerdict(e.verdict),
     signals: Array.isArray(e.signals) ? e.signals.filter((s) => typeof s === 'string').slice(0, 20) : [],
     ruleIds: Array.isArray(e.ruleIds) ? e.ruleIds.filter((s) => typeof s === 'string').slice(0, 20) : undefined,
     ts: typeof e.ts === 'number' ? e.ts : Date.now(),
@@ -42,10 +58,11 @@ export function appendEntries(list: HiddenEntry[], incoming: HiddenEntry[]): Hid
   return all.length > MAX_ENTRIES_PER_TAB ? all.slice(all.length - MAX_ENTRIES_PER_TAB) : all;
 }
 
-export async function logHidden(tabId: number, entries: unknown[]): Promise<void> {
+export async function logHidden(tabId: number, entries: unknown[]): Promise<HiddenEntry[]> {
   const clean = entries.map(sanitizeEntry).filter((e): e is HiddenEntry => !!e);
-  if (!clean.length) return;
+  if (!clean.length) return clean;
   await updateKey<HiddenEntry[]>('session', hiddenLogKey(tabId), [], (list) => appendEntries(list, clean));
+  return clean;
 }
 
 export function hiddenLog(tabId: number): Promise<HiddenEntry[]> {
