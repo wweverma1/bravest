@@ -243,7 +243,7 @@ export interface AuditItem {
 }
 
 export type Request =
-  | { type: 'judge'; items: { item: ContentItem; heuristics: HeuristicResult }[] }
+  | { type: 'judge'; items: { item: ContentItem; heuristics: HeuristicResult; sweep?: boolean }[] }
   | { type: 'cache-get'; hashes: string[] }
   | { type: 'feedback'; hash: string; domain: string; verdict: 'not-slop' | 'slop'; authorId?: string }
   | { type: 'count'; n: number }

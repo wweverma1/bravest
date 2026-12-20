@@ -72,6 +72,14 @@ interface Pending {
   page: boolean;
   pref?: 'ai-overview';
   rescore?: boolean;
+  sweep?: boolean;
+}
+
+const ABSTAINED = 'Abstained';
+
+export function wantsSweep(p: { page: boolean; pref?: string; heur: HeuristicResult }, sensitivity: string): boolean {
+  if (sensitivity !== 'strict' || p.page || p.pref) return false;
+  return !p.heur.signals.some((s) => s.code === 'clean' && s.detail?.startsWith(ABSTAINED));
 }
 
 export function itemHashText(item: Omit<ContentItem, 'hash'>): string {
@@ -538,6 +546,7 @@ export class Engine {
     }
     const th = SENSITIVITY_THRESHOLD[this.settings.sensitivity] ?? SENSITIVITY_THRESHOLD.balanced;
     const toJudge: Pending[] = [];
+    const toSweep: Pending[] = [];
     for (const p of batch) {
       const cached = this.verdicts.get(p.item.hash);
       if (cached) {
@@ -552,12 +561,19 @@ export class Engine {
       }
       if (p.heur.decisive || p.heur.score >= th.slop) todo.push([p, this.d.toVerdict(p.heur, th.slop)]);
       else if (p.heur.score >= th.uncertain) toJudge.push(p);
+      else if (wantsSweep(p, this.settings.sensitivity)) toSweep.push({ ...p, sweep: true });
     }
     this.treatAll(todo);
     const chunk = this.d.judgeChunk ?? 8;
-    for (let i = 0; i < toJudge.length; i += chunk) this.judgeQueue.push(toJudge.slice(i, i + chunk));
+    for (let i = 0; i < toJudge.length; i += chunk) this.judgeQueue.splice(this.firstSweepIndex(), 0, toJudge.slice(i, i + chunk));
+    for (let i = 0; i < toSweep.length; i += chunk) this.judgeQueue.push(toSweep.slice(i, i + chunk));
     this.pumpJudge();
     this.afterTreat();
+  }
+
+  private firstSweepIndex(): number {
+    const i = this.judgeQueue.findIndex((g) => g[0]?.sweep);
+    return i < 0 ? this.judgeQueue.length : i;
   }
 
   private pumpJudge(): void {
@@ -569,7 +585,7 @@ export class Engine {
       const gen = this.generation;
       const sentAt = this.now();
       void this.d
-        .send({ type: 'judge', items: group.map((p) => ({ item: p.item, heuristics: p.heur })) })
+        .send({ type: 'judge', items: group.map((p) => (p.sweep ? { item: p.item, heuristics: p.heur, sweep: true } : { item: p.item, heuristics: p.heur })) })
         .then((res) => {
           const vs = Array.isArray(res?.verdicts) ? res!.verdicts : [];
           for (let i = group.length - 1; i >= 0; i--) {

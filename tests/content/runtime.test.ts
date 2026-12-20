@@ -136,6 +136,40 @@ describe('scheduler batching', () => {
     expect(rt.pageStats()).toMatchObject({ asked: 2, last: { text: 'MAYBE 2', ms: 3000, slop: false } });
   });
 
+  it('sends unsuspicious posts to the AI as a low-priority sweep on Strict only', async () => {
+    const spy = installChrome(defaultHandler({ judge: () => new Promise(() => undefined) }));
+    makeItems(['clean 1', 'MAYBE 2']);
+    const rt = makeRuntime({ ...settings(), sensitivity: 'strict' }, {
+      engineOverrides: {
+        IO: FakeIO as unknown as typeof IntersectionObserver,
+        raf: (cb) => setTimeout(cb, 0),
+        location: { hostname: 'site.example', href: 'https://site.example/', pathname: '/' },
+        debounceMs: 0,
+        logFlushMs: 0,
+        judgeChunk: 8,
+        maxJudgeInFlight: 2,
+      },
+    });
+    rt.start();
+    lastIO().fire();
+    await settle();
+    const judges = sent(spy, 'judge') as Extract<Request, { type: 'judge' }>[];
+    expect(judges).toHaveLength(2);
+    expect(judges[0].items[0]).not.toHaveProperty('sweep');
+    expect(judges[1].items[0]).toMatchObject({ sweep: true });
+
+    document.body.innerHTML = '';
+    FakeIO.instances = [];
+    const spy2 = installChrome(defaultHandler({ judge: () => new Promise(() => undefined) }));
+    makeItems(['clean 1', 'MAYBE 2']);
+    const rt2 = makeRuntime({ ...settings(), sensitivity: 'balanced' });
+    rt2.start();
+    lastIO().fire();
+    await settle();
+    const judges2 = sent(spy2, 'judge') as Extract<Request, { type: 'judge' }>[];
+    expect(judges2.flatMap((j) => j.items).some((i) => (i as { sweep?: boolean }).sweep)).toBe(false);
+  });
+
   it('a cached user-override beats a decisive Layer 1 result', async () => {
     const override: Verdict = { isSlop: false, confidence: 1, reasonCode: 'user-override', shortLabel: 'Not slop (you)', layer: 1 };
     installChrome(defaultHandler({ 'cache-get': (req) => ({ verdicts: (req as Extract<Request, { type: 'cache-get' }>).hashes.map(() => override) }) }));

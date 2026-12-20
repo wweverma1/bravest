@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JudgeQueue, MAX_BATCH, Semaphore } from '../../src/background/queue';
+import { JudgeQueue, MAX_BATCH, Semaphore, gateSweep } from '../../src/background/queue';
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';
 import type { Settings, SlopJudge, Verdict } from '../../src/shared/types';
 import { makeHeuristics, makeItem } from '../helpers/judge-fixtures';
@@ -136,6 +136,39 @@ describe('JudgeQueue', () => {
     const out = await q.judgeBatch(items);
     expect(out).toHaveLength(MAX_BATCH + 4);
     expect(out.slice(MAX_BATCH).every((v) => v === null)).toBe(true);
+  });
+});
+
+describe('AI sweep of unsuspicious posts', () => {
+  const sweep = (hash: string) => ({ ...req(hash), sweep: true });
+
+  it('runs sweeps on a local AI and only hides when it is confident', async () => {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    const verdicts: Record<string, Verdict> = {
+      sure: { ...SLOP, confidence: 0.95 },
+      maybe: { ...SLOP, confidence: 0.85 },
+    };
+    const judge = makeJudge({}, async (input) => verdicts[input.item.hash]);
+    const q = new JudgeQueue({ getSettings: async () => settings, cache: () => fakeCache(), resolveJudge: async () => judge });
+    const out = await q.judgeBatch([sweep('sure'), sweep('maybe'), req('maybe2')]);
+    expect(out[0]).toMatchObject({ isSlop: true });
+    expect(out[1]).toMatchObject({ isSlop: false, reasonCode: 'clean' });
+    expect(judge.judge).toHaveBeenCalledTimes(3);
+  });
+
+  it('never sends sweeps to a paid remote key', async () => {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    const judge = makeJudge({ id: 'byok', remote: true });
+    const q = new JudgeQueue({ getSettings: async () => settings, cache: () => fakeCache(), resolveJudge: async () => judge });
+    const out = await q.judgeBatch([sweep('a')]);
+    expect(out).toEqual([null]);
+    expect(judge.judge).not.toHaveBeenCalled();
+  });
+
+  it('keeps a confident judgement as is', () => {
+    expect(gateSweep({ ...SLOP, confidence: 0.95 }, true).isSlop).toBe(true);
+    expect(gateSweep({ ...SLOP, confidence: 0.5 }, false).isSlop).toBe(true);
+    expect(gateSweep({ ...SLOP, confidence: 0.5 }, true).isSlop).toBe(false);
   });
 });
 

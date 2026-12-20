@@ -28,7 +28,19 @@ export interface BatchContext {
   tabId?: number;
 }
 
-export type JudgeRequestItem = { item: ContentItem; heuristics: HeuristicResult };
+export type JudgeRequestItem = { item: ContentItem; heuristics: HeuristicResult; sweep?: boolean };
+
+export const SWEEP_MIN_CONFIDENCE = 0.9;
+const NO_SWEEP_ENGINES = new Set(['transformers']);
+
+export function canSweep(judge: SlopJudge): boolean {
+  return !judge.remote && !NO_SWEEP_ENGINES.has(judge.id);
+}
+
+export function gateSweep(v: Verdict, sweep: boolean | undefined): Verdict {
+  if (!sweep || !v.isSlop || v.confidence >= SWEEP_MIN_CONFIDENCE) return v;
+  return { ...v, isSlop: false, reasonCode: 'clean', shortLabel: 'Looks fine' };
+}
 
 export class Semaphore {
   private active = 0;
@@ -114,7 +126,7 @@ export class JudgeQueue {
     if (!judge) return out;
     if (this.deps.allowJudge && !(await this.deps.allowJudge(judge, settings))) return out;
 
-    const sendable = pending.filter((x) => canSendToJudge(judge, x.item, settings));
+    const sendable = pending.filter((x) => (!x.sweep || canSweep(judge)) && canSendToJudge(judge, x.item, settings));
     if (!sendable.length) return out;
     const tabId = ctx.tabId !== undefined && ctx.tabId >= 0 ? ctx.tabId : undefined;
     if (tabId !== undefined) this.deps.onActivity?.(tabId, 'start');
@@ -171,7 +183,7 @@ export class JudgeQueue {
       ]);
       if (verdict) {
         const { usage: _usage, ...rest } = verdict;
-        const stored: Verdict = fitVerdictToItem({ ...rest, layer: 2, engine: verdict.engine ?? judge.id }, x.item.kind);
+        const stored: Verdict = gateSweep(fitVerdictToItem({ ...rest, layer: 2, engine: verdict.engine ?? judge.id }, x.item.kind), x.sweep);
         try {
           await this.deps.cache().put([{ hash: x.item.hash, verdict: stored }]);
         } catch {
