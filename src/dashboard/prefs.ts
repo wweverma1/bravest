@@ -8,7 +8,7 @@ import { patchSettings, state, subscribe } from '../popup/state';
 import { syncIllus } from './illus';
 import { choiceCards, coverPic, feedPic, markChoice, pickPic, themePic } from './choices';
 
-export const PRIVACY_URL = `${REPO_URL}/blob/main/PRIVACY.md`;
+export const PRIVACY_URL = `${REPO_URL}#privacy-policy`;
 
 type ModeChoice = 'collapse' | 'dim' | 'hide';
 
