@@ -51,7 +51,7 @@ export function saveByok(form: { baseUrl: string; apiKey: string; model: string 
   if (!origin) { msg(out, 'Enter a valid http(s) Base URL, e.g. https://openrouter.ai/api/v1', true); return null; }
   if (!form.model.trim()) { msg(out, 'Enter a model name.', true); return null; }
   const granted = requestOrigins([origin]);
-  const byok: Settings['byok'] = { baseUrl: form.baseUrl.trim().replace(/\/+$/, ''), apiKey: form.apiKey.trim(), model: form.model.trim() };
+  const byok: Settings['byok'] = { ...state.settings?.byok, inputPricePerMTok: state.settings?.byok.inputPricePerMTok ?? 0, outputPricePerMTok: state.settings?.byok.outputPricePerMTok ?? 0, dailyBudgetUsd: state.settings?.byok.dailyBudgetUsd ?? 0, baseUrl: form.baseUrl.trim().replace(/\/+$/, ''), apiKey: form.apiKey.trim(), model: form.model.trim() };
   const saved = patchSettings({ byok, engine: 'byok' });
   return Promise.all([granted, saved]).then(([ok]) => {
     msg(out, ok ? 'Saved. Bravest can now reach this endpoint.' : `Saved, but access to ${new URL(origin.slice(0, -2)).host} was declined. BYOK won't work until you allow it.`, !ok);

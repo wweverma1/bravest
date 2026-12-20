@@ -13,9 +13,9 @@ type Theme = Settings['theme'];
 
 export function applyTheme(t: Theme | undefined | null): void {
   const root = document.documentElement;
-  if (t === 'dark' || t === 'light') root.dataset.theme = t; else delete root.dataset.theme;
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="theme"]')) r.checked = r.value === (t ?? 'system');
-  try { localStorage.setItem('bravest-theme', t ?? 'system'); } catch { void 0; }
+  root.dataset.theme = t === 'spartan' ? 'spartan' : 'vellum';
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="theme"]')) r.checked = r.value === (t ?? 'vellum');
+  try { localStorage.setItem('bravest-theme', t ?? 'vellum'); } catch { void 0; }
 }
 
 function cachedTheme(): Theme | null {

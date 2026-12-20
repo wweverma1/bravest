@@ -2,6 +2,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { compileRules } from './compile-rules.mjs';
+import { compileQuips } from './compile-quips.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   const [k, v] = a.replace(/^--/, '').split('=');
@@ -18,6 +19,8 @@ fs.mkdirSync(out, { recursive: true });
 const rules = compileRules(root);
 fs.mkdirSync(path.join(root, 'src/generated'), { recursive: true });
 fs.writeFileSync(path.join(root, 'src/generated/rules.json'), JSON.stringify(rules));
+const quips = compileQuips(root);
+fs.writeFileSync(path.join(root, 'src/generated/quips.json'), JSON.stringify(quips));
 
 const common = {
   bundle: true,
@@ -32,6 +35,7 @@ const entries = [
   { in: 'src/background/index.ts', out: 'background', format: 'esm' },
   { in: 'src/content/index.ts', out: 'content', format: 'iife' },
   { in: 'src/popup/popup.ts', out: 'popup', format: 'iife' },
+  { in: 'src/dashboard/dashboard.ts', out: 'dashboard', format: 'iife' },
 ];
 if (target === 'chrome') entries.push({ in: 'src/offscreen/offscreen.ts', out: 'offscreen', format: 'esm' });
 
@@ -46,6 +50,7 @@ for (const e of entries) {
 const copy = (from, to) => { if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true }); };
 copy(path.join(root, 'public'), out);
 for (const f of ['popup.html', 'popup.css']) copy(path.join(root, 'src/popup', f), path.join(out, f));
+for (const f of ['dashboard.html', 'dashboard.css']) copy(path.join(root, 'src/dashboard', f), path.join(out, f));
 if (target === 'chrome') copy(path.join(root, 'src/offscreen/offscreen.html'), path.join(out, 'offscreen.html'));
 copy(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
 

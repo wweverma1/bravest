@@ -56,6 +56,9 @@ export const CODE_LABEL: Record<ReasonCode, string> = {
   'author-history': 'Repeat slop account',
   'lm-likelihood': 'Machine-like text',
   provenance: 'Chatbot output',
+  'paste-artifact': 'Pasted chatbot output',
+  'crowd-callout': 'Called out as AI',
+  'rule-template': 'Known slop template',
   clean: 'Looks fine',
 };
 

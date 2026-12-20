@@ -6,6 +6,8 @@ on:
     paths:
       - "rules/**"
       - "tools/compile-rules.mjs"
+      - "quips/**"
+      - "tools/compile-quips.mjs"
   workflow_dispatch:
 
 permissions:
@@ -26,14 +28,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node tools/compile-rules.mjs --out=dist-rules/rules.json
+      - run: node tools/compile-quips.mjs --out=dist-rules/quips.json
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist-rules/rules.json
+          git add dist-rules/rules.json dist-rules/quips.json
           if git diff --cached --quiet; then
             echo "Published rules are already up to date."
             exit 0
           fi
-          git commit -m "Update published rules"
+          git commit -m "Update published rules and quips"
           git push

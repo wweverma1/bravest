@@ -14,15 +14,18 @@ export const DEFAULT_SETTINGS: Settings = {
   blockedAuthors: [],
   ollama: { baseUrl: 'http://localhost:11434', model: 'qwen3:1.7b' },
   llamacpp: { baseUrl: 'http://localhost:8080' },
-  byok: { baseUrl: '', apiKey: '', model: '' },
+  byok: { baseUrl: '', apiKey: '', model: '', inputPricePerMTok: 0, outputPricePerMTok: 0, dailyBudgetUsd: 0 },
   sensitiveDomains: [
     'mail.google.com', 'outlook.live.com', 'outlook.office.com', 'web.whatsapp.com',
     'messages.google.com', 'discord.com', 'slack.com', 'teams.microsoft.com',
     'docs.google.com', 'drive.google.com', 'web.telegram.org', 'messenger.com',
   ],
-  theme: 'system',
+  theme: 'vellum',
   ruleSync: true,
   showPill: true,
+  quipsInStubs: true,
+  customPrompt: '',
+  collapseAiOverviews: false,
 };
 
 export function domainMatches(host: string, list: readonly string[]): boolean {

@@ -166,10 +166,10 @@ describe('llama.cpp judge', () => {
 describe('BYOK openai-compat judge', () => {
   const KEY = 'sk-or-v1-SUPERSECRETKEY1234567890';
   const B = 'https://openrouter.ai/api/v1';
-  const cfg = { baseUrl: B, apiKey: KEY, model: 'meta/llama' };
+  const cfg = { baseUrl: B, apiKey: KEY, model: 'meta/llama', inputPricePerMTok: 0, outputPricePerMTok: 0, dailyBudgetUsd: 0 };
 
   it('is remote and needs full config', async () => {
-    const j = createOpenAiCompatJudge({ baseUrl: '', apiKey: '', model: '' }, { fetchImpl: mockFetch({}) });
+    const j = createOpenAiCompatJudge({ baseUrl: '', apiKey: '', model: '', inputPricePerMTok: 0, outputPricePerMTok: 0, dailyBudgetUsd: 0 }, { fetchImpl: mockFetch({}) });
     expect(j.remote).toBe(true);
     expect((await j.status()).state).toBe('unavailable');
   });

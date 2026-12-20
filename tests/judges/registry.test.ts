@@ -41,7 +41,7 @@ describe('registry auto resolution', () => {
   });
 
   it('never picks BYOK automatically', async () => {
-    const s = settings({ byok: { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-xxxxxxxxxxxx', model: 'm' } });
+    const s = settings({ byok: { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-xxxxxxxxxxxx', model: 'm', inputPricePerMTok: 0, outputPricePerMTok: 0, dailyBudgetUsd: 0 } });
     const f = mockFetch({ 'https://api.example.com/v1/models': () => json({ data: [] }) });
     const r = createRegistry({ getSettings: async () => s, offscreen: null, fetchImpl: f, hasOrigin: async () => true });
     expect(await r.resolve()).toBeNull();
@@ -51,7 +51,7 @@ describe('registry auto resolution', () => {
   });
 
   it('uses BYOK only when explicitly selected', async () => {
-    const s = settings({ engine: 'byok', byok: { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-xxxxxxxxxxxx', model: 'm' } });
+    const s = settings({ engine: 'byok', byok: { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-xxxxxxxxxxxx', model: 'm', inputPricePerMTok: 0, outputPricePerMTok: 0, dailyBudgetUsd: 0 } });
     const f = mockFetch({ 'https://api.example.com/v1/models': () => json({ data: [] }) });
     const r = createRegistry({ getSettings: async () => s, offscreen: null, fetchImpl: f, hasOrigin: async () => true });
     expect((await r.resolve())?.id).toBe('byok');
