@@ -215,3 +215,24 @@ export function handleFromHref(href: string | null | undefined): string {
   const m = /^\/?@([\w.-]+)/.exec(href.replace(/^https?:\/\/[^/]+/, ''));
   return m ? '@' + m[1] : '';
 }
+
+export const MAX_REPLIES = 6;
+export const MAX_REPLY_CHARS = 300;
+
+export function replyList(els: Iterable<Element | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const e of els) {
+    if (out.length >= MAX_REPLIES) break;
+    const t = textOf(e, MAX_REPLY_CHARS);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+export function pathOf(href: string): string {
+  try {
+    return new URL(href).pathname;
+  } catch {
+    return '';
+  }
+}

@@ -1,6 +1,6 @@
 import type { ContentItem } from '../shared/types';
 import { labelsOf } from './labels';
-import { BravestAdapter, absUrl, cap, hasShortLabel, imagesIn, opt, q, qa, rawTextOf, sameSite, textOf, timestampOf } from './util';
+import { BravestAdapter, absUrl, cap, hasShortLabel, imagesIn, opt, pathOf, q, qa, rawTextOf, replyList, sameSite, textOf, timestampOf } from './util';
 
 type Loc = { hostname: string; href: string };
 
@@ -67,6 +67,33 @@ function parentTweetText(el: Element, loc: Loc): string | undefined {
   return parent ? cap(textOf(ownTextEl(parent), 1000), 1000) : undefined;
 }
 
+function statusIdOf(path: string): string {
+  const m = /\/status\/(\d+)/.exec(path);
+  return m ? m[1] : '';
+}
+
+function isFocal(el: Element, loc: Loc): boolean {
+  const id = statusIdOf(pathOf(loc.href));
+  if (!id) return false;
+  if (el.getAttribute('tabindex') === '-1') return true;
+  return qa(el, 'a[href*="/status/"]').some((a) => !a.closest('[role="link"]') && statusIdOf(a.getAttribute('href') ?? '') === id && !!a.querySelector('time'));
+}
+
+function repliesUnder(el: Element): string[] {
+  const all = qa(el.ownerDocument, TWEET_SEL);
+  const i = all.indexOf(el);
+  if (i < 0) return [];
+  return replyList(all.slice(i + 1).filter((t) => !isPromoted(t)).map((t) => ownTextEl(t)));
+}
+
+function communityOf(el: Element): string | undefined {
+  for (const a of qa(el, 'a[href*="/i/communities/"]')) {
+    const m = /\/i\/communities\/(\d+)/.exec(a.getAttribute('href') ?? '');
+    if (m) return `x/communities/${m[1]}`;
+  }
+  return undefined;
+}
+
 function extractTweet(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
   if (isPromoted(el)) return null;
   const own = ownTextEl(el);
@@ -86,6 +113,8 @@ function extractTweet(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
     parentText: parentTweetText(el, loc),
     author: opt(textOf(nameEl, 100)) ?? authorId,
     authorId,
+    communityId: communityOf(el),
+    replyTexts: isFocal(el, loc) ? repliesUnder(el) : undefined,
     url: opt(absUrl(timeLink?.getAttribute('href'), loc.href)),
     linkDomain: cardDomain(el),
     timestamp: ownTime ? timestampOf(ownTime.parentElement ?? el) : undefined,

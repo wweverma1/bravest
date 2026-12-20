@@ -4,6 +4,7 @@ import { pickAdapter } from '../adapters/index';
 import { hashItem } from '../filters/hash';
 import { scoreItem, toVerdict } from '../filters/layer1';
 import { loadBundledRules } from '../filters/rules';
+import { SessionTemplateIndex } from '../filters/session';
 import { Runtime, isInvalidationError, withDefaults } from './runtime';
 
 const FLAG = '__bravestContentLoaded';
@@ -47,6 +48,7 @@ export async function main(): Promise<Runtime | null> {
       scoreItem,
       toVerdict,
       rules: loadBundledRules(),
+      makeSession: () => new SessionTemplateIndex(),
       isContextValid: contextValid,
     },
     settings,

@@ -222,8 +222,10 @@ describe('Not Slop and feedback', () => {
     rt.start();
     lastIO().fire();
     await settle();
+    expect(stubParts(el.previousElementSibling!).buttons.map((b) => b.textContent)).toEqual(['Show']);
+    stubParts(el.previousElementSibling!).buttons[0].click();
     const stub = el.previousElementSibling!;
-    stubParts(stub).buttons.find((b) => b.textContent === 'Not Slop')!.click();
+    stubParts(stub).buttons.find((b) => b.textContent === 'Not slop')!.click();
     await settle();
     const fb = sent(spy, 'feedback')[0] as Extract<Request, { type: 'feedback' }>;
     expect(fb).toMatchObject({ type: 'feedback', verdict: 'not-slop', domain: 'site.example', authorId: '@bot' });
@@ -245,7 +247,8 @@ describe('Not Slop and feedback', () => {
     lastIO().fire();
     await settle();
     expect(rt.treatments.active()).toHaveLength(2);
-    stubParts(a.previousElementSibling!).buttons[1].click();
+    stubParts(a.previousElementSibling!).buttons[0].click();
+    stubParts(a.previousElementSibling!).buttons.find((x) => x.textContent === 'Not slop')!.click();
     expect(rt.treatments.active()).toHaveLength(0);
     expect(b.style.display).toBe('');
     expect(sent(spy, 'feedback')).toHaveLength(1);
@@ -266,8 +269,8 @@ describe('settings changes', () => {
   it('switching mode updates treatments live', async () => {
     const { el, rt } = await treatedRuntime();
     rt.applySettings(settings({ mode: 'dim' }));
-    expect(el.style.getPropertyValue('opacity')).toBe('0.25');
-    expect(document.querySelector('bravest-stub')).toBeNull();
+    expect(el.style.getPropertyValue('opacity')).toBe('0.35');
+    expect(document.querySelector('bravest-stub')!.getAttribute('data-variant')).toBe('badge');
   });
 
   it('pausing the domain reverts everything and stops observing', async () => {
@@ -400,6 +403,8 @@ describe('engine direct', () => {
     }
     expect(tr.list()).toHaveLength(1);
     expect(shadowOf(document.body)).toBeUndefined();
+    eng.kill();
+    tr.revertAll();
   });
 });
 

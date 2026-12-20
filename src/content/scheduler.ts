@@ -1,18 +1,52 @@
-import type { CompiledRules, ContentItem, HeuristicResult, HiddenEntry, Request, ResponseMap, Settings, Verdict } from '../shared/types';
+import type { AuthorStats, CompiledRules, ContentItem, HeuristicResult, HiddenEntry, Request, ResponseMap, Settings, Verdict } from '../shared/types';
 import { SENSITIVITY_THRESHOLD } from '../shared/types';
 import type { BravestAdapter } from '../adapters/util';
 import { OK_ATTR, Treatments, type TreatedRecord } from './treatment';
 
 export type SendFn = <T extends Request['type']>(req: Extract<Request, { type: T }>) => Promise<ResponseMap[T] | undefined>;
 
+export interface ScoreCtx {
+  rules: CompiledRules;
+  blockedDomains: string[];
+  blockedAuthors: string[];
+  session?: unknown;
+  authors?: Record<string, AuthorStats>;
+  now?: number;
+}
+
+export const AI_OVERVIEW = 'AI Overview';
+export const AUTHORS_REFRESH_MS = 120_000;
+const MAX_REPLY_RECHECKS = 4;
+const MAX_PAGE_TRIES = 40;
+
+export function isAiOverviewItem(item: Pick<ContentItem, 'kind' | 'title' | 'labels'>): boolean {
+  return item.kind === 'block' && item.title === AI_OVERVIEW && !!item.labels?.includes(AI_OVERVIEW);
+}
+
+export function parseAuthorSnapshot(res: unknown): Record<string, AuthorStats> | undefined {
+  if (!res || typeof res !== 'object' || Array.isArray(res)) return undefined;
+  const out: Record<string, AuthorStats> = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(res as Record<string, unknown>)) {
+    const a = v as Partial<AuthorStats> | null;
+    if (!a || typeof a !== 'object') continue;
+    if (typeof a.slopEvidence !== 'number' || typeof a.cleanEvidence !== 'number') continue;
+    out[k] = { slopEvidence: a.slopEvidence, cleanEvidence: a.cleanEvidence, updatedAt: typeof a.updatedAt === 'number' ? a.updatedAt : 0 };
+    n++;
+  }
+  return n ? out : undefined;
+}
+
 export interface EngineDeps {
   adapter: BravestAdapter;
   treatments: Treatments;
   send: SendFn;
   hashItem(domain: string, text: string): string;
-  scoreItem(item: ContentItem, ctx: { rules: CompiledRules; blockedDomains: string[]; blockedAuthors: string[] }): HeuristicResult;
+  scoreItem(item: ContentItem, ctx: ScoreCtx): HeuristicResult;
   toVerdict(r: HeuristicResult, slopThreshold?: number): Verdict;
   rules: CompiledRules;
+  makeSession?: () => unknown;
+  clock?: () => number;
   doc?: Document;
   location?: { hostname: string; href: string; pathname: string };
   IO?: typeof IntersectionObserver;
@@ -36,6 +70,8 @@ interface Pending {
   item: ContentItem;
   heur: HeuristicResult;
   page: boolean;
+  pref?: 'ai-overview';
+  rescore?: boolean;
 }
 
 export function itemHashText(item: Omit<ContentItem, 'hash'>): string {
@@ -77,10 +113,56 @@ export class Engine {
   private lastHref = '';
   private pageRoot: Element | null = null;
   private patternIds: Set<string>;
+  private session: unknown;
+  private authors: Record<string, AuthorStats> | undefined;
+  private authorsAt = -Infinity;
+  private authorsLoading = false;
+  private replySeen = new WeakMap<Element, number>();
+  private hungry = new Map<Element, number>();
+  private pageReplies = 0;
+  private pageTries = 0;
 
   constructor(private d: EngineDeps, settings: Settings) {
     this.settings = settings;
     this.patternIds = new Set(d.rules.patterns.map((p) => p.id));
+    try {
+      this.session = d.makeSession?.();
+    } catch {
+      this.session = undefined;
+    }
+  }
+
+  get sessionIndex(): unknown {
+    return this.session;
+  }
+
+  get authorSnapshot(): Record<string, AuthorStats> | undefined {
+    return this.authors;
+  }
+
+  private clock(): number {
+    return (this.d.clock ?? Date.now)();
+  }
+
+  refreshAuthors(force = false): void {
+    if (this.authorsLoading || !this.running) return;
+    const t = this.clock();
+    if (!force && t - this.authorsAt < AUTHORS_REFRESH_MS) return;
+    this.authorsAt = t;
+    this.authorsLoading = true;
+    const gen = this.generation;
+    void Promise.resolve()
+      .then(() => this.d.send({ type: 'get-author-snapshot' }))
+      .then((res) => {
+        if (gen !== this.generation) return;
+        this.authors = parseAuthorSnapshot(res);
+      })
+      .catch(() => {
+        this.authors = undefined;
+      })
+      .finally(() => {
+        this.authorsLoading = false;
+      });
   }
 
   private get doc(): Document {
@@ -123,6 +205,8 @@ export class Engine {
       this.mo.observe(this.doc.body, { childList: true, subtree: true, characterData: true });
     }
     this.lastHref = this.loc.href;
+    this.refreshAuthors(true);
+    this.pageTries = 0;
     this.checkPage();
     this.scan();
   }
@@ -155,6 +239,8 @@ export class Engine {
     this.known = new WeakMap();
     this.settled = new WeakMap();
     this.queued = new WeakSet();
+    this.replySeen = new WeakMap();
+    this.hungry.clear();
     this.pageRoot = null;
     for (const [h, v] of this.verdicts) if (v.layer !== 2 && v.reasonCode !== 'user-override') this.verdicts.delete(h);
   }
@@ -167,7 +253,8 @@ export class Engine {
       rescore:
         prev.sensitivity !== next.sensitivity ||
         list(prev.blockedDomains) !== list(next.blockedDomains) ||
-        list(prev.blockedAuthors) !== list(next.blockedAuthors),
+        list(prev.blockedAuthors) !== list(next.blockedAuthors) ||
+        !!prev.collapseAiOverviews !== !!next.collapseAiOverviews,
       modeChanged: prev.mode !== next.mode,
     };
   }
@@ -181,8 +268,10 @@ export class Engine {
     if (!this.running) return;
     if (this.loc.href !== this.lastHref) {
       this.lastHref = this.loc.href;
+      this.pageTries = 0;
       this.checkPage();
-    }
+    } else this.pageTick();
+    this.refreshAuthors();
     this.d.treatments.pruneDisconnected();
     let candidates: Element[] = [];
     try {
@@ -190,11 +279,14 @@ export class Engine {
     } catch {
       candidates = [];
     }
+    let fresh = 0;
     for (const el of candidates) {
       if (this.seen.has(el) || isOwnNode(el)) continue;
       this.seen.add(el);
+      fresh++;
       this.observe(el);
     }
+    if (fresh) this.recheckReplies();
     for (const el of this.dirty) {
       if (!el.isConnected) continue;
       this.known.delete(el);
@@ -203,6 +295,45 @@ export class Engine {
       else this.observe(el);
     }
     this.dirty.clear();
+  }
+
+  private recheckReplies(): void {
+    for (const [el, tries] of this.hungry) {
+      if (!el.isConnected || tries >= MAX_REPLY_RECHECKS || this.d.treatments.forElement(el)) {
+        this.hungry.delete(el);
+        continue;
+      }
+      this.hungry.set(el, tries + 1);
+      this.known.delete(el);
+      this.enqueue(el);
+    }
+  }
+
+  private pageTick(): void {
+    if (!this.d.adapter.page || this.pageTries >= MAX_PAGE_TRIES) return;
+    const root = this.pageRoot;
+    if (root && this.d.treatments.forElement(root)) return;
+    this.pageTries++;
+    let res: ReturnType<NonNullable<BravestAdapter['page']>> = null;
+    try {
+      res = this.d.adapter.page(this.doc, this.loc);
+    } catch {
+      res = null;
+    }
+    if (!res) return;
+    if (!root || res.root !== root || this.known.get(root) !== this.d.hashItem(res.item.domain, itemHashText(res.item))) {
+      this.checkPage();
+      return;
+    }
+    const n = res.item.replyTexts?.length ?? 0;
+    if (n <= this.pageReplies) return;
+    this.pageReplies = n;
+    const p = this.prepare(root, res.item, true);
+    if (p) {
+      p.rescore = true;
+      this.batch.push(p);
+      this.flush();
+    }
   }
 
   private observe(el: Element): void {
@@ -262,6 +393,7 @@ export class Engine {
     }
     if (!res) return;
     this.pageRoot = res.root;
+    this.pageReplies = res.item.replyTexts?.length ?? 0;
     const p = this.prepare(res.root, res.item, true);
     if (p) {
       this.batch.push(p);
@@ -336,16 +468,36 @@ export class Engine {
     }
     this.known.set(el, hash);
     if (this.notSlop.has(hash) || el.getAttribute(OK_ATTR) === hash) return null;
-    if (!page && this.settled.get(el) === hash) return null;
-    this.settled.set(el, hash);
     const item: ContentItem = { ...raw, hash };
+    if (isAiOverviewItem(item)) {
+      if (!this.settings.collapseAiOverviews) return null;
+      this.settled.set(el, hash);
+      return { el, item, heur: { score: 1, decisive: true, signals: [{ code: 'ai-label', weight: 1, detail: AI_OVERVIEW }] }, page, pref: 'ai-overview' };
+    }
+    const replies = raw.replyTexts?.length ?? 0;
+    const rescore = !page && this.settled.get(el) === hash;
+    if (!page) {
+      if (rescore && replies <= (this.replySeen.get(el) ?? 0)) return null;
+      this.replySeen.set(el, replies);
+      if (raw.replyTexts && replies < 6) {
+        if (!this.hungry.has(el)) this.hungry.set(el, 0);
+      } else this.hungry.delete(el);
+    }
+    this.settled.set(el, hash);
     let heur: HeuristicResult;
     try {
-      heur = this.d.scoreItem(item, { rules: this.d.rules, blockedDomains: this.settings.blockedDomains, blockedAuthors: this.settings.blockedAuthors });
+      heur = this.d.scoreItem(item, {
+        rules: this.d.rules,
+        blockedDomains: this.settings.blockedDomains,
+        blockedAuthors: this.settings.blockedAuthors,
+        session: this.session,
+        authors: this.authors,
+        now: this.clock(),
+      });
     } catch {
       return null;
     }
-    return { el, item, heur, page };
+    return rescore ? { el, item, heur, page, rescore } : { el, item, heur, page };
   }
 
   private flush(): void {
@@ -355,8 +507,12 @@ export class Engine {
     void this.resolve(batch);
   }
 
-  private async resolve(batch: Pending[]): Promise<void> {
+  private async resolve(all: Pending[]): Promise<void> {
     const gen = this.generation;
+    let batch = all;
+    const prefs = batch.filter((p) => p.pref);
+    const todo: [Pending, Verdict][] = prefs.map((p) => [p, { isSlop: true, confidence: 1, reasonCode: 'ai-label', shortLabel: AI_OVERVIEW, layer: 1 }]);
+    if (prefs.length) batch = batch.filter((p) => !p.pref);
     const unknown = [...new Set(batch.map((p) => p.item.hash).filter((h) => !this.verdicts.has(h)))];
     if (unknown.length) {
       const res = await this.d.send({ type: 'cache-get', hashes: unknown });
@@ -373,12 +529,18 @@ export class Engine {
       const cached = this.verdicts.get(p.item.hash);
       if (cached) {
         if (cached.reasonCode === 'user-override' && !cached.isSlop) this.notSlop.add(p.item.hash);
-        if (cached.isSlop) this.treat(p, cached);
+        if (cached.isSlop) todo.push([p, cached]);
+        else if (p.rescore && cached.reasonCode !== 'user-override' && (p.heur.decisive || p.heur.score >= th.slop)) {
+          const v = this.d.toVerdict(p.heur, th.slop);
+          this.verdicts.set(p.item.hash, v);
+          todo.push([p, v]);
+        }
         continue;
       }
-      if (p.heur.decisive || p.heur.score >= th.slop) this.treat(p, this.d.toVerdict(p.heur, th.slop));
+      if (p.heur.decisive || p.heur.score >= th.slop) todo.push([p, this.d.toVerdict(p.heur, th.slop)]);
       else if (p.heur.score >= th.uncertain) toJudge.push(p);
     }
+    this.treatAll(todo);
     const chunk = this.d.judgeChunk ?? 8;
     for (let i = 0; i < toJudge.length; i += chunk) this.judgeQueue.push(toJudge.slice(i, i + chunk));
     this.pumpJudge();
@@ -396,13 +558,15 @@ export class Engine {
         .then((res) => {
           if (gen !== this.generation) return;
           const vs = Array.isArray(res?.verdicts) ? res!.verdicts : [];
+          const todo: [Pending, Verdict][] = [];
           group.forEach((p, i) => {
             const v = vs[i];
             if (v && typeof v === 'object') {
               this.verdicts.set(p.item.hash, v);
-              if (v.isSlop) this.treat(p, v);
+              if (v.isSlop) todo.push([p, v]);
             }
           });
+          this.treatAll(todo);
           this.afterTreat();
         })
         .finally(() => {
@@ -412,19 +576,28 @@ export class Engine {
     }
   }
 
+  private targetOf(p: Pending): Element {
+    if (p.page || !this.d.adapter.target) return p.el;
+    try {
+      return this.d.adapter.target(p.el) ?? p.el;
+    } catch {
+      return p.el;
+    }
+  }
+
+  private treatAll(todo: [Pending, Verdict][]): void {
+    if (!todo.length) return;
+    const ready = todo.filter(([p]) => p.el.isConnected && !p.page && !this.d.treatments.forElement(p.el));
+    this.d.treatments.prime(ready.map(([p]) => this.targetOf(p)));
+    for (const [p, v] of todo) this.treat(p, v);
+  }
+
   private treat(p: Pending, verdict: Verdict): void {
     if (!p.el.isConnected) return;
     if (p.el.getAttribute(HASH_ATTR) !== p.item.hash) return;
     if (this.notSlop.has(p.item.hash)) return;
     if (!p.page && this.pageRoot && this.pageRoot.contains(p.el) && this.d.treatments.forElement(this.pageRoot)) return;
-    let target = p.el;
-    if (!p.page && this.d.adapter.target) {
-      try {
-        target = this.d.adapter.target(p.el) ?? p.el;
-      } catch {
-        target = p.el;
-      }
-    }
+    const target = this.targetOf(p);
     const signals = p.heur.signals.filter((s) => s.weight > 0).map((s) => s.code);
     const rec: TreatedRecord = {
       el: p.el,
@@ -438,7 +611,9 @@ export class Engine {
       page: p.page,
       state: 'hidden',
     };
+    if (p.pref) rec.pref = p.pref;
     if (!this.d.treatments.add(rec)) return;
+    if (p.pref) return;
     if (this.counted.has(rec.hash)) return;
     this.counted.add(rec.hash);
     this.newlyTreated++;
@@ -448,6 +623,10 @@ export class Engine {
   private ruleIdsOf(p: Pending): string[] {
     const ids: string[] = [];
     for (const s of p.heur.signals) {
+      if (s.ruleId) {
+        ids.push(ruleKey(s.code, s.ruleId));
+        continue;
+      }
       if (s.code === 'rule-domain') ids.push(`domain:${p.item.linkDomain ?? p.item.domain}`);
       else if (s.code === 'rule-author' && p.item.authorId) ids.push(`author:${p.item.authorId}`);
       else if (s.detail) {
@@ -479,6 +658,15 @@ export class Engine {
     this.pendingLog = [];
     void this.d.send({ type: 'log-hidden', entries });
   }
+}
+
+export function ruleKey(code: string, ruleId: string): string {
+  if (/^[a-z][\w-]*:/.test(ruleId)) return ruleId;
+  if (code === 'rule-domain') return `domain:${ruleId}`;
+  if (code === 'rule-author') return `author:${ruleId}`;
+  if (code === 'rule-pattern') return `pattern:${ruleId}`;
+  if (code === 'rule-template') return `template:${ruleId}`;
+  return `signal:${ruleId}`;
 }
 
 export function toEntry(rec: TreatedRecord): HiddenEntry {

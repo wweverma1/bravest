@@ -47,7 +47,8 @@ describe('end to end with the real filters', () => {
     expect(rec.verdict.isSlop).toBe(true);
     expect(rec.verdict.reasonCode).toBe('ai-label');
     const { text } = stubParts(post.previousElementSibling!);
-    expect(text).toContain('Collapsed');
+    expect(text).toContain('labelled as made with AI');
+    expect(stubParts(post.previousElementSibling!).buttons.map((b) => b.textContent)).toEqual(['Show']);
     expect(SENSITIVITY_THRESHOLD.balanced.slop).toBeGreaterThan(0);
     const research = document.getElementById('li-3')!;
     expect(rt.treatments.forElement(research)).toBeUndefined();

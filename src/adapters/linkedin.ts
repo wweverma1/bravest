@@ -1,6 +1,6 @@
 import type { ContentItem } from '../shared/types';
 import { labelsOf } from './labels';
-import { BravestAdapter, absUrl, cap, firstText, hasShortLabel, imagesIn, opt, outermost, q, qa, rawTextOf, sameSite, textOf, timestampOf } from './util';
+import { BravestAdapter, absUrl, cap, firstText, hasShortLabel, imagesIn, opt, outermost, q, qa, rawTextOf, replyList, sameSite, textOf, timestampOf } from './util';
 
 type Loc = { hostname: string; href: string };
 
@@ -59,6 +59,19 @@ function postTextEl(el: Element): Element | null {
   return firstOwn(el, POST_TEXT_SELECTORS) ?? longestDirText(el);
 }
 
+function commentBodyOf(c: Element): Element | null {
+  for (const s of COMMENT_TEXT_SELECTORS) {
+    const b = q(c, s);
+    if (b && textOf(b, 10)) return b;
+  }
+  return null;
+}
+
+function visibleComments(el: Element): string[] | undefined {
+  const list = replyList(qa(el, COMMENT_SEL).map(commentBodyOf));
+  return list.length ? list : undefined;
+}
+
 function extractPost(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
   const actor = q(el, '.update-components-actor, .feed-shared-actor, [data-control-name="actor"]') ?? el;
   if (hasShortLabel(actor, ['Promoted', 'Promoted by', 'Sponsored'])) return null;
@@ -94,6 +107,7 @@ function extractPost(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
     title,
     author,
     authorId: linkedinSlug(profileLink?.getAttribute('href')),
+    replyTexts: visibleComments(el),
     url: urnMatch ? `https://www.linkedin.com/feed/update/${urnMatch[0]}/` : undefined,
     linkDomain,
     timestamp: timestampOf(actor),

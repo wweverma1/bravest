@@ -1,11 +1,36 @@
 import type { ContentItem } from '../shared/types';
 import { labelsOf } from './labels';
-import { BravestAdapter, absUrl, cap, hostOf, imagesIn, opt, q, qa, rawTextOf, sameSite, textOf, timestampOf } from './util';
+import { BravestAdapter, absUrl, cap, hostOf, imagesIn, opt, pathOf, q, qa, rawTextOf, replyList, sameSite, textOf, timestampOf } from './util';
 
 type Loc = { hostname: string; href: string };
 
 const isRedditHost = (h: string) => /(^|\.)(reddit\.com|redd\.it|redditmedia\.com|redditstatic\.com)$/.test(h);
 const mediaFilter = (u: string) => /(preview|i|external-preview)\.redd\.it|redditmedia\.com|imgur\.com/.test(u) && !/(avatar|communityIcon|snoovatar|styles)/i.test(u);
+
+function threadId(path: string | null | undefined): string {
+  const m = /\/comments\/([a-z0-9]+)/i.exec(path ?? '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+function onThreadOf(permalink: string | null | undefined, loc: Loc): boolean {
+  const here = threadId(pathOf(loc.href));
+  return !!here && here === threadId(permalink);
+}
+
+function subFromUrl(loc: Loc): string | undefined {
+  const m = /^\/r\/([\w-]+)/i.exec(pathOf(loc.href));
+  return m ? 'r/' + m[1] : undefined;
+}
+
+function topLevelComments(doc: Document): string[] {
+  const tops = qa(doc, 'shreddit-comment').filter((c) => !c.parentElement?.closest('shreddit-comment'));
+  return replyList(tops.map((c) => commentBody(c)));
+}
+
+function oldTopLevelComments(doc: Document): string[] {
+  const tops = qa(doc, '.thing.comment').filter((c) => !c.parentElement?.closest('.thing.comment'));
+  return replyList(tops.map((c) => q(entryOf(c), '.usertext-body .md, .md')));
+}
 
 function userId(name: string | null | undefined): string | undefined {
   const n = (name ?? '').trim().replace(/^\/?u(ser)?\//, '');
@@ -43,6 +68,7 @@ function shredditPost(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
   const domainAttr = (el.getAttribute('domain') ?? '').toLowerCase();
   const linkDomain = linkHost && !isRedditHost(linkHost) ? linkHost : domainAttr && !/^self\.|reddit\.com$|redd\.it$/.test(domainAttr) ? domainAttr : undefined;
   const media = imagesIn(el, loc.href, mediaFilter, 4);
+  const permalink = el.getAttribute('permalink');
   return {
     kind: 'post',
     domain: loc.hostname,
@@ -51,7 +77,9 @@ function shredditPost(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
     title,
     author: author ? (sub ? `${author} in ${sub}` : author) : sub,
     authorId: author ?? sub,
-    url: opt(absUrl(el.getAttribute('permalink'), loc.href)),
+    communityId: sub,
+    replyTexts: onThreadOf(permalink, loc) ? topLevelComments(el.ownerDocument) : undefined,
+    url: opt(absUrl(permalink, loc.href)),
     linkDomain,
     timestamp: timestampOf(el, ['created-timestamp']),
     mediaUrls: media.length ? media : undefined,
@@ -87,6 +115,7 @@ function shredditComment(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | nul
     parentText,
     author: userId(el.getAttribute('author')),
     authorId: userId(el.getAttribute('author')),
+    communityId: opt(q(el.ownerDocument, 'shreddit-post')?.getAttribute('subreddit-prefixed-name')) ?? subFromUrl(loc),
     url: opt(absUrl(el.getAttribute('permalink'), loc.href)),
     timestamp: timestampOf(meta ?? el, ['created-timestamp']) ?? (meta ? timestampOf(meta, ['ts']) : undefined),
     labels: labelsOf(own ?? el),
@@ -125,6 +154,7 @@ function oldThing(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
       parentText: parentThing ? cap(textOf(q(entryOf(parentThing), '.usertext-body .md, .md'), 1000), 1000) : oldPostText(el.ownerDocument),
       author,
       authorId: author,
+      communityId: subPref ?? subFromUrl(loc),
       url: opt(absUrl(el.getAttribute('data-permalink'), loc.href)),
       timestamp,
       labels: labelsOf(entry),
@@ -144,6 +174,8 @@ function oldThing(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null {
     title,
     author: author ? (subPref ? `${author} in ${subPref}` : author) : subPref,
     authorId: author ?? subPref,
+    communityId: subPref ?? subFromUrl(loc),
+    replyTexts: onThreadOf(el.getAttribute('data-permalink'), loc) ? oldTopLevelComments(el.ownerDocument) : undefined,
     url: opt(absUrl(el.getAttribute('data-permalink'), loc.href)),
     linkDomain: linkHost && !isRedditHost(linkHost) ? linkHost : undefined,
     timestamp,

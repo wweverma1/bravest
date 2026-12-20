@@ -1,6 +1,6 @@
 import type { ContentItem } from '../shared/types';
 import { labelsOf } from './labels';
-import { BravestAdapter, absUrl, cap, firstText, handleFromHref, hasShortLabel, opt, outermost, q, qa, rawTextOf, sameSite, textOf, timestampOf } from './util';
+import { BravestAdapter, absUrl, cap, firstText, handleFromHref, hasShortLabel, opt, outermost, pathOf, q, qa, rawTextOf, replyList, sameSite, textOf, timestampOf } from './util';
 
 const VIDEO_TAGS = [
   'ytd-rich-item-renderer',
@@ -122,6 +122,46 @@ function extractComment(el: Element, loc: Loc): Omit<ContentItem, 'hash'> | null
   };
 }
 
+const WATCH_ROOT = 'ytd-watch-metadata, ytm-slim-video-metadata-section-renderer';
+
+export function topComments(doc: Document): string[] {
+  return replyList(
+    qa(doc, COMMENT_TAGS.join(', ')).map((t) => {
+      const top = q(t, '#comment, ytd-comment-view-model, ytd-comment-renderer, ytm-comment-renderer') ?? t;
+      return firstMatch(top, COMMENT_TEXT_SELECTORS);
+    }),
+  );
+}
+
+function watchPage(doc: Document, loc: Loc): { root: Element; item: Omit<ContentItem, 'hash'> } | null {
+  if (pathOf(loc.href) !== '/watch') return null;
+  const vid = videoIdFrom(loc.href);
+  const root = q(doc, WATCH_ROOT);
+  if (!root || !vid) return null;
+  const title = opt(textOf(q(root, 'h1, #title h1, h2'), 300));
+  if (!title) return null;
+  const descEl = q(root, '#description-inline-expander, ytd-text-inline-expander, #description');
+  const desc = textOf(descEl, 1500);
+  const owner = q(doc, 'ytd-watch-metadata #owner, ytd-video-owner-renderer') ?? root;
+  const { author, authorId } = youtubeAuthorId(owner);
+  return {
+    root,
+    item: {
+      kind: 'video',
+      domain: loc.hostname,
+      text: [title, desc].filter(Boolean).join('\n'),
+      rawText: cap([title, rawTextOf(descEl, { max: 3000 })].filter(Boolean).join('\n'), 4000),
+      title,
+      author,
+      authorId,
+      url: `https://www.youtube.com/watch?v=${vid}`,
+      mediaUrls: [`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`],
+      replyTexts: topComments(doc),
+      labels: labelsOf(root, scanAlteredLabel(root)),
+    },
+  };
+}
+
 export const youtube: BravestAdapter = {
   id: 'youtube',
   matches: ({ hostname }) => sameSite(hostname, 'youtube.com'),
@@ -131,5 +171,8 @@ export const youtube: BravestAdapter = {
   },
   extract(el, loc) {
     return COMMENT_TAGS.includes(el.tagName.toLowerCase()) ? extractComment(el, loc) : extractVideo(el, loc);
+  },
+  page(doc, loc) {
+    return watchPage(doc, loc);
   },
 };

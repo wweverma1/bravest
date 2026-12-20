@@ -82,9 +82,11 @@ describe('review panel', () => {
     expect(root.querySelectorAll('li')).toHaveLength(2);
     const li = root.querySelector('li')!;
     expect(li.textContent).toContain('SLOP a');
-    expect(li.textContent).toContain('Generic AI template');
+    expect(li.querySelector('.verdict')!.textContent).toBe('reads like a chatbot wrote it');
     expect(li.textContent).toContain('90%');
-    expect(Array.from(li.querySelectorAll('.chip')).map((c) => c.textContent)).toEqual(['template-opener', 'engagement-bait']);
+    expect(Array.from(li.querySelectorAll('details .chip')).map((c) => c.textContent)).toEqual(['template-opener', 'engagement-bait']);
+    expect(Array.from(li.querySelectorAll('.actions button')).map((b) => b.textContent)).toEqual(['Not slop', 'Correct ✓', 'Peek']);
+    expect(li.querySelector('.actions button:last-child')!.className).toContain('primary');
     expect(root.activeElement).not.toBeNull();
   });
 
@@ -111,10 +113,24 @@ describe('review panel', () => {
     expect(panelRoot()!.textContent).toContain('Confirmed slop');
   });
 
-  it('Not Slop reverts treatment and sends feedback + decide', async () => {
+  it('Not slop stays disabled until the item was peeked', async () => {
+    const { spy, rt } = await setup();
+    rt.review.open();
+    const ns = buttonIn(panelRoot()!, 'Not slop');
+    expect(ns.getAttribute('aria-disabled')).toBe('true');
+    expect(ns.title).toBe('Peek first');
+    ns.click();
+    expect(sent(spy, 'decide')).toHaveLength(0);
+    expect(rt.treatments.active()).toHaveLength(2);
+  });
+
+  it('Not slop after Peek reverts treatment and sends feedback + decide', async () => {
     const { spy, els, rt } = await setup();
     rt.review.open();
-    buttonIn(panelRoot()!, 'Not Slop').click();
+    buttonIn(panelRoot()!, 'Peek').click();
+    await settle();
+    expect(buttonIn(panelRoot()!, 'Not slop').hasAttribute('aria-disabled')).toBe(false);
+    buttonIn(panelRoot()!, 'Not slop').click();
     expect(els[0].style.display).toBe('');
     expect(sent(spy, 'feedback')[0]).toMatchObject({ verdict: 'not-slop' });
     expect(sent(spy, 'decide')[0]).toMatchObject({ decision: 'not-slop' });

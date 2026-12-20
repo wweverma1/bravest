@@ -1,4 +1,6 @@
 import type { CompiledRules, ContentItem, HeuristicResult, Request, ResponseMap, Settings, TabCommand, Verdict } from '../shared/types';
+import type { ScoreCtx } from './scheduler';
+import { QuipBook } from './quips';
 import { DEFAULT_SETTINGS, domainMatches } from '../shared/settings';
 import type { BravestAdapter } from '../adapters/util';
 import { Engine, type SendFn } from './scheduler';
@@ -9,9 +11,11 @@ export interface RuntimeDeps {
   adapter: BravestAdapter;
   rawSend: <T extends Request['type']>(req: Extract<Request, { type: T }>) => Promise<ResponseMap[T]>;
   hashItem(domain: string, text: string): string;
-  scoreItem(item: ContentItem, ctx: { rules: CompiledRules; blockedDomains: string[]; blockedAuthors: string[] }): HeuristicResult;
+  scoreItem(item: ContentItem, ctx: ScoreCtx): HeuristicResult;
   toVerdict(r: HeuristicResult, slopThreshold?: number): Verdict;
   rules: CompiledRules;
+  makeSession?: () => unknown;
+  quips?: QuipBook;
   hostname?: string;
   isContextValid?: () => boolean;
   engineOverrides?: Partial<ConstructorParameters<typeof Engine>[0]>;
@@ -49,8 +53,11 @@ export class Runtime {
         onChange: () => this.review?.refresh(),
       },
       settings.mode,
+      { theme: settings.theme, quipsInStubs: settings.quipsInStubs !== false, placeholder: settings.placeholderStyle ?? 'mix' },
+      d.quips,
     );
     this.review = new ReviewUI(this.treatments);
+    this.review.setTheme(settings.theme);
     this.engine = new Engine(
       {
         adapter: d.adapter,
@@ -60,6 +67,7 @@ export class Runtime {
         scoreItem: d.scoreItem,
         toVerdict: d.toVerdict,
         rules: d.rules,
+        makeSession: d.makeSession,
         ...d.engineOverrides,
       },
       settings,
@@ -94,7 +102,15 @@ export class Runtime {
 
   start(): void {
     this.review.setEnabled(this.settings.showPill !== false);
-    if (isActiveFor(this.settings, this.hostname)) this.engine.start();
+    if (isActiveFor(this.settings, this.hostname)) {
+      this.loadQuips();
+      this.engine.start();
+    }
+  }
+
+  private loadQuips(): void {
+    if (this.settings.quipsInStubs === false) return;
+    void this.treatments.quips.load(this.send);
   }
 
   applySettings(next: Settings): void {
@@ -103,6 +119,9 @@ export class Runtime {
     const nowActive = isActiveFor(next, this.hostname);
     this.settings = next;
     this.review.setEnabled(next.showPill !== false);
+    this.review.setTheme(next.theme);
+    this.treatments.setAppearance({ theme: next.theme, quipsInStubs: next.quipsInStubs !== false, placeholder: next.placeholderStyle ?? 'mix' });
+    if (nowActive) this.loadQuips();
     const change = this.engine.updateSettings(next);
     if (!nowActive) {
       this.engine.stop();

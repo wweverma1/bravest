@@ -3,6 +3,7 @@ import reddit from '../fixtures/dom/reddit.html?raw';
 import oldReddit from '../fixtures/dom/old-reddit.html?raw';
 import linkedin from '../fixtures/dom/linkedin.html?raw';
 import x from '../fixtures/dom/x.html?raw';
+import xThread from '../fixtures/dom/x-thread.html?raw';
 import google from '../fixtures/dom/google.html?raw';
 import medium from '../fixtures/dom/medium.html?raw';
 import mediumStory from '../fixtures/dom/medium-story.html?raw';
@@ -15,6 +16,7 @@ const FIXTURES: Record<string, string> = {
   'old-reddit.html': oldReddit,
   'linkedin.html': linkedin,
   'x.html': x,
+  'x-thread.html': xThread,
   'google.html': google,
   'medium.html': medium,
   'medium-story.html': mediumStory,
