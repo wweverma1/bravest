@@ -64,8 +64,12 @@ doesn't jump around. On the cover you see one of two things:
   over to another cover on the page), or
 - a **short joke** about the junk.
 
+<p align="center"><img src="screenshots/feed.png" alt="A feed where Bravest covered two junk posts, one with the helmet screensaver and one with a joke, and left two real posts alone" width="560"></p>
+
 Every cover has a **Show** button. After you press it, a slim bar stays above the post with
 **Hide again** and **Not slop**.
+
+<p align="center"><img src="screenshots/shown.png" alt="A hidden post after pressing Show, with Hide again and Not slop buttons above it" width="560"></p>
 
 - **Nothing is deleted.** Press **Show** to read it anyway.
 - **You have the last word.** Press **Not slop** and Bravest won't hide that post again. (You can only
@@ -109,6 +113,8 @@ A welcome tab opens and shows you, in about 30 seconds, how Bravest works:
 2. **An AI double-checks the unsure ones.** Optional. You can turn it on right there (see next section),
    or press *Skip — rules only is fine*.
 3. **You have the last word.** Peek at anything, and press *Not slop* to teach Bravest.
+
+<p align="center"><img src="screenshots/welcome.png" alt="The welcome tab, stage 2: turn on an AI helper with one button, or skip" width="640"></p>
 
 That's it. Open YouTube, Reddit or LinkedIn and Bravest starts working. On any other site, open the
 Bravest popup there and press **Protect this site**.
@@ -191,6 +197,8 @@ What the helper prints, in short:
 
 ### The popup: one calm screen
 
+<p align="center"><img src="screenshots/popup.png" alt="The Bravest popup in the light Vellum theme" width="280">&nbsp;&nbsp;<img src="screenshots/popup-dark.png" alt="The Bravest popup in the dark Spartan theme" width="280"></p>
+
 Click the Bravest helmet in your toolbar. You see, from top to bottom:
 
 - **A big number: "kept out today".** How much junk Bravest kept out today. (When there is none, it says
@@ -210,6 +218,8 @@ On a site Bravest doesn't cover yet, the switch is replaced by a **Protect this 
 ### Settings
 
 Everything else lives on the Settings page (popup > **Settings**):
+
+<p align="center"><img src="screenshots/settings.png" alt="The Settings page open on Your impact" width="640"></p>
 
 | Section | What's there |
 |---|---|
@@ -832,8 +842,8 @@ engine downloads model *weights* (data, not code) from Hugging Face.
 - Store icon 128x128: `public/assets/icon-128.png`
 - Small promo tile 440x280: `public/assets/promo-440x280.png`
 - Marquee 1400x560: `public/assets/promo-1400x560.png`
-- Screenshots, 1280x800 PNG, up to 5: **still to be made.** Suggested: a feed with screensaver covers, the
-  popup, YouTube results with covers, the "Review what was hidden" panel, and the Settings page.
+- Screenshots, 1280x800 PNG, up to 5: start from the images in `screenshots/` (feed, popup, Settings,
+  welcome). The store wants exactly 1280x800, so place them on a 1280x800 canvas first.
 
 **Submission checklist:**
 
@@ -844,7 +854,7 @@ engine downloads model *weights* (data, not code) from Hugging Face.
       Settings page, the onboarding, Show / Hide again / Not slop, "Protect this site", and that nothing errors in
       `chrome://extensions`.
 - [ ] Repository is public, so the privacy policy link and rule updates work.
-- [ ] Take the screenshots and upload the Chrome zip; fill in the listing, permission justifications, data
+- [ ] Make the 1280x800 store screenshots and upload the Chrome zip; fill in the listing, permission justifications, data
       disclosures and privacy policy URL.
 - [ ] Test account: none needed (no login).
 - [ ] Attach the same zip to a GitHub Release (`v<version>`) so people can install it without the store.
