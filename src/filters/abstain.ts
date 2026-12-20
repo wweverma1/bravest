@@ -13,13 +13,17 @@ export const MIN_CHARS: Record<'comment' | 'post' | 'search-result', number> = {
   'search-result': 120,
 };
 
-const LETTER_RE = /\p{L}/gu;
-const LATIN_LETTER_RE = /\p{Script=Latin}/gu;
+const LETTER_RE = /\p{L}+/gu;
+const LATIN_LETTER_RE = /\p{Script=Latin}+/gu;
 const CODE_SYMBOL_RE = /[{}();=<>[\]\\|$&]/g;
 const CODE_FENCE_RE = /```|^\s{4,}\S|^\s*(?:import|from|def|class|function|const|let|var|return|SELECT|INSERT|#include)\b/m;
 
 function count(re: RegExp, s: string): number {
   return s.match(re)?.length ?? 0;
+}
+
+function countChars(re: RegExp, s: string): number {
+  return s.length - s.replace(re, '').length;
 }
 
 function minCharsFor(kind: ContentItem['kind']): number {
@@ -33,8 +37,8 @@ export function assessJudgeability(item: ContentItem): Judgeability {
   const title = (item.title || '').trim();
   const all = `${title} ${text}`.trim();
 
-  const letters = count(LETTER_RE, all);
-  if (letters >= 10 && count(LATIN_LETTER_RE, all) / letters < 0.6) return { judgeable: false, reason: 'non-latin' };
+  const letters = countChars(LETTER_RE, all);
+  if (letters >= 10 && countChars(LATIN_LETTER_RE, all) / letters < 0.6) return { judgeable: false, reason: 'non-latin' };
 
   if (text.length >= 20) {
     const lines = text.split('\n').filter((l) => l.trim());

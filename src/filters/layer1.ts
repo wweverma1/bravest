@@ -1,14 +1,20 @@
-import type { CompiledRules, ContentItem, HeuristicResult, ReasonCode, Verdict } from '../shared/types';
+import type { AuthorStats, CompiledRules, ContentItem, HeuristicResult, ReasonCode, Verdict } from '../shared/types';
 import { SENSITIVITY_THRESHOLD } from '../shared/types';
 import { domainMatches } from '../shared/settings';
 import { CONTENT_CREDENTIALS, isAiLabel } from './metadata';
-import { assessJudgeability } from './abstain';
+import { assessJudgeability, type Judgeability } from './abstain';
+import { crowdCallouts, crowdSignal, CROWD_DECISIVE, groundingSignal, markdownFinding, quotedOrDiscussed, weakPasteFindings, type PasteFinding } from './forensics';
+import { parseSimhash, hamming, SessionTemplateIndex, simhash64, skeletonLines, skeletonOf, structuralTokens } from './session';
+import { applyAuthorPrior, authorPrior } from './authors';
 
 export interface Layer1Context {
   rules: CompiledRules;
   blockedDomains: string[];
   blockedAuthors: string[];
   extraSignals?: HeuristicResult['signals'];
+  session?: SessionTemplateIndex;
+  authors?: Record<string, AuthorStats>;
+  now?: number;
 }
 
 type Signal = HeuristicResult['signals'][number];
@@ -28,6 +34,9 @@ const FAMILY_CAP: Record<string, number> = {
   density: 0.4,
   rule: 0.5,
   label: 0.2,
+  paste: 0.45,
+  crowd: 0.5,
+  template: 0.35,
 };
 
 const CODE_FAMILY: Record<string, string> = {
@@ -37,6 +46,11 @@ const CODE_FAMILY: Record<string, string> = {
   'low-density': 'density',
   'ai-voiceover': 'video',
   'rule-pattern': 'rule',
+  'paste-artifact': 'paste',
+  'crowd-callout': 'crowd',
+  'template-cluster': 'template',
+  'rule-template': 'template',
+  'ungrounded-reply': 'density',
 };
 
 export const CODE_LABEL: Record<ReasonCode, string> = {
@@ -63,22 +77,30 @@ export const CODE_LABEL: Record<ReasonCode, string> = {
 };
 
 interface CompiledPattern { re: RegExp; weight: number; code: ReasonCode; label: string; id: string }
-interface CompiledRuleSet { patterns: CompiledPattern[]; authors: Set<string> }
+interface CompiledTemplate { id: string; hash: bigint; maxDistance: number; label: string }
+interface CompiledRuleSet { patterns: CompiledPattern[]; paste: CompiledPattern[]; authors: Set<string>; templates: CompiledTemplate[] }
 const compiledCache = new WeakMap<CompiledRules, CompiledRuleSet>();
 
 function compiled(rules: CompiledRules): CompiledRuleSet {
   const cached = compiledCache.get(rules);
   if (cached) return cached;
   const patterns: CompiledPattern[] = [];
+  const paste: CompiledPattern[] = [];
   for (const p of rules.patterns) {
     try {
-      patterns.push({ re: new RegExp(p.source, p.flags.replace(/[gy]/g, '')), weight: p.weight, code: p.code, label: p.label, id: p.id });
+      const entry = { re: new RegExp(p.source, p.flags.replace(/[gy]/g, '')), weight: p.weight, code: p.code, label: p.label, id: p.id };
+      (p.code === 'paste-artifact' ? paste : patterns).push(entry);
     } catch {
       continue;
     }
   }
   const authors = new Set(rules.authors.map((a) => `${a.platform}:${a.id}`.toLowerCase()));
-  const result = { patterns, authors };
+  const templates: CompiledTemplate[] = [];
+  for (const t of rules.templates ?? []) {
+    const hash = parseSimhash(t.simhash);
+    if (hash !== null) templates.push({ id: t.id, hash, maxDistance: Math.max(0, Math.min(8, t.maxDistance)), label: t.label });
+  }
+  const result = { patterns, paste, authors, templates };
   compiledCache.set(rules, result);
   return result;
 }
@@ -172,8 +194,9 @@ function wordsOf(s: string): string[] {
   return s.match(WORD_RE) ?? [];
 }
 
-function decisiveResult(code: ReasonCode, detail: string): HeuristicResult {
-  return { score: 1, signals: [{ code, weight: 1, detail }], decisive: true };
+function decisiveResult(code: ReasonCode, detail: string, ruleId?: string): HeuristicResult {
+  const signal: Signal = ruleId ? { code, weight: 1, detail, ruleId } : { code, weight: 1, detail };
+  return { score: 1, signals: [signal], decisive: true };
 }
 
 function hardRuleResult(item: ContentItem, ctx: Layer1Context, rules: CompiledRuleSet): HeuristicResult | null {
@@ -185,13 +208,16 @@ function hardRuleResult(item: ContentItem, ctx: Layer1Context, rules: CompiledRu
     const blocked = new Set(ctx.blockedAuthors.map((a) => a.trim().toLowerCase()));
     if (authorKeys(item).some((k) => blocked.has(k))) return decisiveResult('user-override', 'Blocked by you · author');
   }
-  if (ctx.rules.domains.length && hosts.some((h) => domainMatches(h, ctx.rules.domains))) {
-    return decisiveResult('rule-domain', 'Content farm · community list');
+  if (ctx.rules.domains.length) {
+    for (const h of hosts) {
+      const entry = ctx.rules.domains.find((d) => domainMatches(h, [d]));
+      if (entry) return decisiveResult('rule-domain', 'Content farm · community list', `domain:${entry}`);
+    }
   }
   const plat = platformOf(item.domain);
   if (rules.authors.size && plat) {
-    const listed = authorKeys(item).some((k) => rules.authors.has(k.startsWith(plat + ':') ? k : `${plat}:${k}`));
-    if (listed) return decisiveResult('rule-author', 'Listed slop account · community list');
+    const listed = authorKeys(item).map((k) => (k.startsWith(plat + ':') ? k : `${plat}:${k}`)).find((k) => rules.authors.has(k));
+    if (listed) return decisiveResult('rule-author', 'Listed slop account · community list', `author:${listed}`);
   }
   const published = item.kind === 'article' || item.kind === 'search-result';
   const leaked = published ? provenanceMatch((item.rawText || item.text || '').slice(0, MAX_TEXT)) : null;
@@ -299,12 +325,17 @@ function combine(signals: Signal[], corroborationBoost = true): number {
   }
   const familyScores = [...families].map(([k, ws]) => Math.min(FAMILY_CAP[k] ?? 0.5, saturate(ws)));
   const raw = saturate(familyScores);
-  if (!corroborationBoost) return raw;
+  const single = familyScores.filter((x) => x >= CORROBORATION_MIN).length <= 1;
+  if (!corroborationBoost) return single ? Math.min(raw, SINGLE_FAMILY_CEILING) : raw;
   const phrases = signals.filter((x) => x.weight >= 0.1 && /· [a-z0-9-]+$/.test(x.detail ?? '') && !x.detail?.includes(VOCAB_PREFIX)).length;
   const independent = familyScores.filter((x) => x >= CORROBORATION_MIN).length + (phrases >= 3 ? 1 : 0) + (phrases >= 5 ? 1 : 0);
   const exponent = CORROBORATION_EXPONENT[Math.min(independent, CORROBORATION_EXPONENT.length - 1)];
-  return 1 - (1 - raw) ** exponent;
+  const boosted = 1 - (1 - raw) ** exponent;
+  return single ? Math.min(boosted, SINGLE_FAMILY_CEILING) : boosted;
 }
+
+const SINGLE_FAMILY_CEILING = 0.69;
+const PASTE_ALONE_CEILING = 0.5;
 
 const CORROBORATION_MIN = 0.1;
 const CORROBORATION_EXPONENT = [1, 1, 1.8, 2.6];
@@ -321,6 +352,208 @@ function finish(signals: Signal[], score: number): HeuristicResult {
   return { score: Math.round(Math.min(1, Math.max(0, score)) * 1000) / 1000, signals, decisive: false };
 }
 
+const PASTE_SOCIAL_KINDS = new Set<ContentItem['kind']>(['post', 'comment']);
+const TEMPLATE_SHARING_RE = /\b(?:templates?|swipe file|fill in the|fill-in|copy (?:and|&) paste|steal (?:this|my|these)|scripts?|placeholders?|mail merge|merge tags?|samples?|examples?|cover letters?|how to write|format(?:ting)?)\b/i;
+const PASTE_DECISIVE_MIN = 0.2;
+const PARODY_DAMPING = 0.3;
+const PARODY_PLATFORMS = new Set(['reddit']);
+const JOKE_MARKER_RE = /\b(?:lol|lmao|lmfao|rofl|jk|haha+|kidding|joke|joking)\b|(?:^|\s)\/s\b|[😂🤣😅🙃😭]|\([^()\n]{3,80}\)\s*$/iu;
+const PASTE_CORROBORATION_MIN = 0.3;
+const META_AI_RE = /\b(?:ai|a\.i\.|chatgpt|gpt|llms?|chatbots?|machines?|bots?|language models?)\b/i;
+const META_CUE_RE = /\b(?:students?|graders?|class(?:room)?|teach(?:er|ing)?|essays?|examples?|phrases?(?: like)?|watch out for|red flags?|tells?|giveaways?|clich[eé]s?|detectors?|spot(?:ted|ting)?|wrote|writes|written by|sounds? like|reads? like|sentences|workshop)\b/gi;
+const META_DAMPING = 0.25;
+const QUOTED_SPAN_RE = /(^|[\s(\[:—–-])["“][^"”\n]{12,300}["”](?=$|[\s.,;:!?)\]—–-])/gm;
+const TEMPLATE_MIN_LINES = 4;
+const TEMPLATE_MIN_STRUCTURAL = 2;
+const CLUSTER_MIN_COUNT = 3;
+const CLUSTER_MIN_AUTHORS = 2;
+const CLUSTER_MAX_DISTANCE = 3;
+const CONTEXT_CORROBORATION_EXPONENT = 1.8;
+
+interface Forensics {
+  decisive: HeuristicResult | null;
+  context: Signal[];
+  reply: Signal[];
+  pasteLead: PasteFinding | null;
+  allowPasteDecisive: boolean;
+}
+
+export function isMetaAiDiscussion(text: string): boolean {
+  if (!META_AI_RE.test(text)) return false;
+  const cues = new Set<string>();
+  META_CUE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = META_CUE_RE.exec(text)) && cues.size < 2) cues.add(m[0].toLowerCase());
+  META_CUE_RE.lastIndex = 0;
+  return cues.size >= 2;
+}
+
+function pasteFindings(item: ContentItem, text: string, rules: CompiledRuleSet, judgeability: Judgeability): PasteFinding[] {
+  const out: PasteFinding[] = [];
+  const codeLike = judgeability.reason === 'code' || CODE_RE.test(text);
+  const sharingTemplate = TEMPLATE_SHARING_RE.test(text);
+  const social = PASTE_SOCIAL_KINDS.has(item.kind);
+  for (const p of rules.paste) {
+    const m = p.re.exec(text);
+    if (!m) continue;
+    const kind = p.id.split('-')[1] || 'pattern';
+    if (kind === 'placeholder' && (codeLike || sharingTemplate)) continue;
+    if (kind === 'title' && !PASTE_SOCIAL_KINDS.has(item.kind)) continue;
+    if (quotedOrDiscussed(text, m.index)) continue;
+    out.push({ kind, weight: p.weight, unambiguous: social && kind === 'placeholder' && p.weight >= 0.45, detail: `${p.id}` });
+  }
+  if (!codeLike) {
+    const md = markdownFinding(text, platformOf(item.domain));
+    if (md) out.push({ ...md, unambiguous: social && md.unambiguous });
+  }
+  out.push(...weakPasteFindings(text));
+  return out;
+}
+
+function pasteResult(findings: PasteFinding[], allowDecisive: boolean): { decisive: HeuristicResult | null; signals: Signal[]; lead: PasteFinding | null; kinds: PasteFinding[] } {
+  const byKind = new Map<string, PasteFinding>();
+  for (const f of findings) {
+    const prev = byKind.get(f.kind);
+    if (!prev || f.weight > prev.weight || (f.unambiguous && !prev.unambiguous)) byKind.set(f.kind, f);
+  }
+  const kinds = [...byKind.values()];
+  const signals: Signal[] = kinds.map((f) => ({
+    code: 'paste-artifact',
+    weight: allowDecisive ? f.weight : Math.round(f.weight * PARODY_DAMPING * 1000) / 1000,
+    detail: `Pasted chatbot output · ${f.kind} (${f.detail})`,
+    ruleId: `paste:${f.kind}`,
+  }));
+  const strong = kinds.filter((f) => f.weight >= PASTE_DECISIVE_MIN);
+  const unambiguous = kinds.find((f) => f.unambiguous);
+  const lead = unambiguous ?? [...strong].sort((a, b) => b.weight - a.weight)[0] ?? null;
+  return { decisive: null, signals, lead, kinds };
+}
+
+function sessionAuthorKey(item: ContentItem): string | undefined {
+  const id = (item.authorId || item.author || '').trim().toLowerCase();
+  if (!id) return undefined;
+  const plat = platformOf(item.domain) || item.domain.toLowerCase();
+  return id.startsWith(plat + ':') ? id : `${plat}:${id}`;
+}
+
+function templateSignals(item: ContentItem, text: string, ctx: Layer1Context, rules: CompiledRuleSet): Signal[] {
+  if (!ctx.session && !rules.templates.length) return [];
+  if (!text.includes('\n')) return [];
+  const skeleton = skeletonOf(text);
+  if (skeletonLines(skeleton) < TEMPLATE_MIN_LINES || structuralTokens(skeleton) < TEMPLATE_MIN_STRUCTURAL) return [];
+  const h = simhash64([...skeleton]);
+  const out: Signal[] = [];
+  for (const t of rules.templates) {
+    if (hamming(h, t.hash) <= t.maxDistance) {
+      out.push({ code: 'rule-template', weight: 0.3, detail: `Known slop template · ${t.label} (${t.id})`, ruleId: `template:${t.id}` });
+      break;
+    }
+  }
+  if (ctx.session) {
+    const author = sessionAuthorKey(item);
+    const near = ctx.session.near(h, CLUSTER_MAX_DISTANCE, author);
+    ctx.session.observe(h, author);
+    if (near.count >= CLUSTER_MIN_COUNT && near.distinctAuthors >= CLUSTER_MIN_AUTHORS) {
+      out.push({
+        code: 'template-cluster',
+        weight: Math.min(0.35, 0.25 + 0.02 * (near.count - CLUSTER_MIN_COUNT)),
+        detail: `Copy-paste template · ${near.count} similar posts, ${near.distinctAuthors} authors`,
+        ruleId: 'template:session',
+      });
+    }
+  }
+  return out;
+}
+
+function forensicSignals(item: ContentItem, text: string, ctx: Layer1Context, rules: CompiledRuleSet, judgeability: Judgeability, meta: boolean): Forensics {
+  const crowd = crowdCallouts(item.replyTexts);
+  const allowPasteDecisive = !meta && !PARODY_PLATFORMS.has(platformOf(item.domain)) && !JOKE_MARKER_RE.test(text);
+  if (crowd >= CROWD_DECISIVE) {
+    return { decisive: decisiveResult('crowd-callout', `Called out as AI · ${crowd} replies`, 'crowd'), context: [], reply: [], pasteLead: null, allowPasteDecisive };
+  }
+  const context: Signal[] = [];
+  let pasteLead: PasteFinding | null = null;
+  if (text.trim()) {
+    const paste = pasteResult(pasteFindings(item, text, rules, judgeability), allowPasteDecisive);
+    context.push(...paste.signals);
+    if (paste.lead && paste.lead.weight >= PASTE_DECISIVE_MIN) pasteLead = paste.lead;
+  }
+  const cs = crowdSignal(crowd);
+  if (cs) context.push(cs);
+  if (text.trim()) context.push(...templateSignals(item, text, ctx, rules));
+  const grounding = groundingSignal(item);
+  return { decisive: null, context, reply: grounding ? [grounding] : [], pasteLead, allowPasteDecisive };
+}
+
+function hasPastePartner(others: Signal[]): boolean {
+  return others.some((s) => s.weight >= PASTE_CORROBORATION_MIN && s.code !== 'paste-artifact' && s.code !== 'clean' && familyOf(s) !== 'template');
+}
+
+function dampMeta(list: Signal[]): Signal[] {
+  return list.map((s) => (s.ruleId?.startsWith('pattern:') ? { ...s, weight: Math.round(s.weight * META_DAMPING * 1000) / 1000 } : s));
+}
+
+function lookupAuthorPrior(item: ContentItem, ctx: Layer1Context): number {
+  if (!ctx.authors) return 0;
+  const plat = platformOf(item.domain) || item.domain.toLowerCase();
+  for (const v of [item.authorId, item.author]) {
+    const id = v?.trim();
+    if (!id) continue;
+    for (const key of [`${plat}:${id}`, `${plat}:${id.toLowerCase()}`, id, id.toLowerCase()]) {
+      const stats = ctx.authors[key];
+      if (stats) return authorPrior(stats, ctx.now ?? Date.now());
+    }
+  }
+  return 0;
+}
+
+function withContext(textScore: number, context: Signal[], boost: boolean, others: Signal[] = []): number {
+  const nonPaste = context.filter((s) => s.code !== 'paste-artifact');
+  if (nonPaste.length === context.length || hasPastePartner([...others, ...nonPaste])) return mergeContext(textScore, context, boost);
+  const without = mergeContext(textScore, nonPaste, boost);
+  return Math.max(without, Math.min(mergeContext(textScore, context, boost), PASTE_ALONE_CEILING));
+}
+
+function mergeContext(textScore: number, context: Signal[], boost: boolean): number {
+  const contextScore = combine(context, false);
+  if (contextScore <= 0) return textScore;
+  const merged = saturate([textScore, contextScore]);
+  const independent = combine(context.filter((s) => familyOf(s) !== 'template'), false);
+  if (boost && textScore >= CORROBORATION_MIN && independent >= CORROBORATION_MIN) return 1 - (1 - merged) ** CONTEXT_CORROBORATION_EXPONENT;
+  return merged;
+}
+
+function scoreCeiling(signals: Signal[]): number {
+  const evidence = signals.filter((s) => s.weight > 0 && s.code !== 'clean' && s.code !== 'author-history');
+  let ceiling = 1;
+  const families = new Map<string, number[]>();
+  for (const s of evidence) {
+    const key = familyOf(s);
+    const list = families.get(key);
+    if (list) list.push(s.weight);
+    else families.set(key, [s.weight]);
+  }
+  const strongFamilies = [...families].filter(([k, ws]) => Math.min(FAMILY_CAP[k] ?? 0.5, saturate(ws)) >= CORROBORATION_MIN).length;
+  if (strongFamilies <= 1) ceiling = SINGLE_FAMILY_CEILING;
+  if (evidence.some((s) => s.code === 'paste-artifact') && !hasPastePartner(evidence)) ceiling = Math.min(ceiling, PASTE_ALONE_CEILING);
+  return ceiling;
+}
+
+function finalize(signals: Signal[], score: number, item: ContentItem, ctx: Layer1Context): HeuristicResult {
+  const prior = lookupAuthorPrior(item, ctx);
+  if (prior !== 0 && score > 0) {
+    const adjusted = Math.min(applyAuthorPrior(score, prior), Math.max(score, scoreCeiling(signals)));
+    signals.push({
+      code: 'author-history',
+      weight: Math.round((adjusted - score) * 1000) / 1000,
+      detail: `Repeat slop account · prior ${prior >= 0 ? '+' : ''}${prior.toFixed(2)}`,
+      ruleId: 'author-history',
+    });
+    score = adjusted;
+  }
+  return finish(signals, score);
+}
+
 export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResult {
   const rules = compiled(ctx.rules);
   const hard = hardRuleResult(item, ctx, rules);
@@ -335,17 +568,24 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
   const title = (item.title ?? '').slice(0, 300);
   const text = (item.rawText || item.text || '').slice(0, MAX_TEXT);
   const body = title && !text.startsWith(title) ? `${title}\n${text}` : text || title;
-  if (!body.trim()) return finish([...signals, ...extra], combine(extra));
-
-  const patternSignals: Signal[] = [];
-  for (const p of rules.patterns) {
-    if (p.re.test(body)) patternSignals.push({ code: p.code, weight: p.weight, detail: `${p.label} · ${p.id}` });
-  }
-
   const judgeability = assessJudgeability(item);
+  const meta = isMetaAiDiscussion(body);
+  const forensic = forensicSignals(item, text, ctx, rules, judgeability, meta);
+  if (forensic.decisive) return forensic.decisive;
+  const context = forensic.context;
+
+  if (!body.trim()) return finalize([...signals, ...extra, ...context], withContext(combine(extra), context, false), item, ctx);
+
+  let patternSignals: Signal[] = [];
+  const unquoted = body.includes('"') || body.includes('“') ? body.replace(QUOTED_SPAN_RE, '$1 ') : body;
+  for (const p of rules.patterns) {
+    if (p.re.test(unquoted)) patternSignals.push({ code: p.code, weight: p.weight, detail: `${p.label} · ${p.id}`, ruleId: `pattern:${p.id}` });
+  }
+  if (meta) patternSignals = dampMeta(patternSignals);
+
   if (!judgeability.judgeable) {
     const strong = patternSignals.filter((p) => p.weight >= STRONG_PATTERN_WEIGHT);
-    const kept = [...signals, ...strong, ...extra];
+    const kept = [...signals, ...strong, ...extra, ...forensic.reply];
     if (judgeability.reason === 'short') {
       const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
       const structural = cadenceSignals(text, lines, wordsOf(text).length).filter((x) => STRUCTURAL_DETAIL_RE.test(x.detail ?? ''));
@@ -355,8 +595,11 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
     }
     let score = combine(kept, false);
     if (item.kind !== 'video' && body.trim().length < 40) score *= 0.6;
+    score = withContext(score, context, false, kept);
+    kept.push(...context);
+    if (meta) kept.push({ code: 'clean', weight: 0, detail: 'Discusses AI writing · patterns damped' });
     kept.push({ code: 'clean', weight: 0, detail: `Abstained · ${judgeability.reason}` });
-    return finish(kept, score);
+    return finalize(kept, score, item, ctx);
   }
 
   const words = wordsOf(text);
@@ -367,6 +610,7 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
   if (tags >= 4) soft.push({ code: 'engagement-bait', weight: Math.min(0.3, 0.1 + 0.04 * (tags - 4)), detail: `Engagement bait · ${tags} hashtags` });
   soft.push(...densitySignals(words));
   soft.push(...titleSignals(item, title));
+  soft.push(...forensic.reply);
 
   const vocab = patternSignals.filter((p) => p.detail?.includes(VOCAB_PREFIX));
   const openerPhrases = soft.filter((x) => familyOf(x) === 'opener').length;
@@ -374,6 +618,7 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
   if (vocab.length >= 2 || (vocab.length === 1 && corroborated)) soft.push(...vocab);
 
   signals.push(...soft, ...extra);
+  if (meta) signals.push({ code: 'clean', weight: 0, detail: 'Discusses AI writing · patterns damped' });
   let score = combine(signals);
 
   const markers = humanRegisterMarkers(text, words.length);
@@ -389,7 +634,9 @@ export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResul
     else if (length < 80) score *= 0.85;
   }
 
-  return finish(signals, score);
+  score = withContext(score, context, true, signals);
+  signals.push(...context);
+  return finalize(signals, score, item, ctx);
 }
 
 export function toVerdict(r: HeuristicResult, slopThreshold: number = SENSITIVITY_THRESHOLD.balanced.slop): Verdict {

@@ -101,3 +101,38 @@ describe('ReDoS hardening', () => {
     expect(validateRules({ ...base(), patterns: [{ ...base().patterns[0], weight: 0.5 }] })).not.toBeNull();
   });
 });
+
+describe('templates and paste-artifact rules', () => {
+  const tpl = { id: 'emoji-listicle', simhash: '0123456789abcdef', maxDistance: 3, label: 'Emoji listicle' };
+
+  it('accepts paste-artifact patterns', () => {
+    const r = { ...base(), patterns: [{ id: 'p2', source: '\\[your name\\]', flags: 'i', weight: 0.45, code: 'paste-artifact', label: 'Pasted chatbot output' }] };
+    expect(validateRules(r)?.patterns[0].code).toBe('paste-artifact');
+  });
+
+  it('bundled rules include paste-artifact patterns', () => {
+    expect(loadBundledRules().patterns.some((p) => p.code === 'paste-artifact')).toBe(true);
+  });
+
+  it('passes templates through only when present', () => {
+    expect(validateRules(base())).not.toHaveProperty('templates');
+    expect(validateRules({ ...base(), templates: [tpl] })?.templates).toEqual([tpl]);
+  });
+
+  it('rejects malformed templates', () => {
+    for (const bad of [
+      { ...tpl, simhash: '0123' },
+      { ...tpl, simhash: 'zz23456789abcdef' },
+      { ...tpl, maxDistance: 9 },
+      { ...tpl, maxDistance: 1.5 },
+      { ...tpl, id: 'Bad Id' },
+      { ...tpl, label: '' },
+      { ...tpl, label: 'x'.repeat(33) },
+    ]) {
+      expect(validateRules({ ...base(), templates: [bad] })).toBeNull();
+    }
+    expect(validateRules({ ...base(), templates: [tpl, tpl] })).toBeNull();
+    expect(validateRules({ ...base(), templates: 'nope' })).toBeNull();
+    expect(validateRules({ ...base(), templates: Array.from({ length: 501 }, (_, i) => ({ ...tpl, id: `t${i}` })) })).toBeNull();
+  });
+});

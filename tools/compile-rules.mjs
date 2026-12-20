@@ -5,9 +5,12 @@ import YAML from 'yaml';
 
 export const REASON_CODES = new Set([
   'rule-domain', 'rule-author', 'rule-pattern', 'ai-label', 'template-opener', 'template-cadence',
-  'engagement-bait', 'low-density', 'ai-voiceover', 'model-judgement', 'user-override', 'clean',
+  'engagement-bait', 'low-density', 'ai-voiceover', 'model-judgement', 'user-override', 'clean', 'rule-template',
+  'template-cluster', 'ungrounded-reply', 'author-history', 'lm-likelihood', 'provenance', 'paste-artifact', 'crowd-callout',
 ]);
-const PATTERN_CODES = new Set(['rule-pattern', 'template-opener', 'template-cadence', 'engagement-bait', 'low-density', 'ai-voiceover']);
+const PATTERN_CODES = new Set(['rule-pattern', 'template-opener', 'template-cadence', 'engagement-bait', 'low-density', 'ai-voiceover', 'paste-artifact']);
+const MAX_TEMPLATES = 500;
+const MAX_TEMPLATE_DISTANCE = 8;
 const PLATFORMS = new Set(['youtube', 'reddit', 'x', 'linkedin', 'medium', 'tiktok', 'instagram', 'facebook', 'threads', 'bluesky', 'google']);
 const MAX_SOURCE = 300;
 const MAX_WEIGHT = 0.5;
@@ -103,6 +106,7 @@ export function compileRules(root, { date = new Date() } = {}) {
   const d = readYaml(path.join(dir, 'domains.yaml'));
   const a = readYaml(path.join(dir, 'authors.yaml'));
   const p = readYaml(path.join(dir, 'patterns.yaml'));
+  const t = readYaml(path.join(dir, 'templates.yaml'));
 
   const domains = [];
   for (const [i, e] of (d.domains ?? []).entries()) {
@@ -148,11 +152,34 @@ export function compileRules(root, { date = new Date() } = {}) {
     patterns.push({ id, source, flags, weight, code, label });
   }
 
+  const templates = [];
+  const tids = new Set();
+  const rawTemplates = t.templates ?? [];
+  if (!Array.isArray(rawTemplates)) errors.push('templates: must be a list');
+  else if (rawTemplates.length > MAX_TEMPLATES) errors.push(`templates: at most ${MAX_TEMPLATES} entries`);
+  else for (const [i, e] of rawTemplates.entries()) {
+    const id = String(e?.id ?? '');
+    const where = `templates[${i}] ${id}`;
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) { errors.push(`${where}: bad id`); continue; }
+    if (tids.has(id)) { errors.push(`${where}: duplicate id`); continue; }
+    tids.add(id);
+    const simhash = String(e.simhash ?? '').toLowerCase();
+    const maxDistance = e.maxDistance === undefined ? 3 : Number(e.maxDistance);
+    const label = String(e.label ?? '');
+    if (!/^[0-9a-f]{16}$/.test(simhash)) { errors.push(`${where}: simhash must be 16 hex chars`); continue; }
+    if (!Number.isInteger(maxDistance) || maxDistance < 0 || maxDistance > MAX_TEMPLATE_DISTANCE) { errors.push(`${where}: maxDistance must be an integer in [0, ${MAX_TEMPLATE_DISTANCE}]`); continue; }
+    if (!label || label.length > 32) { errors.push(`${where}: label must be 1..32 chars`); continue; }
+    if (!e.source) errors.push(`${where}: missing source`);
+    templates.push({ id, simhash, maxDistance, label });
+  }
+
   if (errors.length) throw new Error('Rule compilation failed:\n  ' + errors.join('\n  '));
 
-  const body = JSON.stringify({ domains, authors, patterns });
+  const body = JSON.stringify(templates.length ? { domains, authors, patterns, templates } : { domains, authors, patterns });
   const ymd = `${date.getUTCFullYear()}.${date.getUTCMonth() + 1}.${date.getUTCDate()}`;
-  return { version: `${ymd}-${fnv(body)}`, domains, authors, patterns };
+  const out = { version: `${ymd}-${fnv(body)}`, domains, authors, patterns };
+  if (templates.length) out.templates = templates;
+  return out;
 }
 
 const isCli = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
@@ -164,7 +191,7 @@ if (isCli) {
     const rules = compileRules(root);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(rules));
-    console.log(`rules ${rules.version}: ${rules.domains.length} domains, ${rules.authors.length} authors, ${rules.patterns.length} patterns -> ${path.relative(root, out)}`);
+    console.log(`rules ${rules.version}: ${rules.domains.length} domains, ${rules.authors.length} authors, ${rules.patterns.length} patterns, ${(rules.templates ?? []).length} templates -> ${path.relative(root, out)}`);
   } catch (err) {
     console.error(err.message);
     process.exit(1);

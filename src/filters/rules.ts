@@ -9,10 +9,12 @@ export const LIMITS = {
   maxWeight: 0.5,
   maxLabel: 32,
   maxVersion: 64,
+  maxTemplates: 500,
+  maxTemplateDistance: 8,
 } as const;
 
 const PATTERN_CODES: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
-  'rule-pattern', 'template-opener', 'template-cadence', 'engagement-bait', 'low-density', 'ai-voiceover',
+  'rule-pattern', 'template-opener', 'template-cadence', 'engagement-bait', 'low-density', 'ai-voiceover', 'paste-artifact',
 ]);
 
 const EMPTY: CompiledRules = { version: '0', domains: [], authors: [], patterns: [] };
@@ -155,5 +157,28 @@ export function validateRules(raw: unknown, options: { probe?: boolean } = {}): 
     outPatterns.push({ id, source: source as string, flags, weight, code: code as ReasonCode, label });
   }
 
-  return { version, domains: outDomains, authors: outAuthors, patterns: outPatterns };
+  const out: CompiledRules = { version, domains: outDomains, authors: outAuthors, patterns: outPatterns };
+  if (raw.templates !== undefined) {
+    const templates = validateTemplates(raw.templates);
+    if (!templates) return null;
+    out.templates = templates;
+  }
+  return out;
+}
+
+export function validateTemplates(raw: unknown): NonNullable<CompiledRules['templates']> | null {
+  if (!Array.isArray(raw) || raw.length > LIMITS.maxTemplates) return null;
+  const out: NonNullable<CompiledRules['templates']> = [];
+  const ids = new Set<string>();
+  for (const t of raw) {
+    if (!isObj(t)) return null;
+    const { id, simhash, maxDistance, label } = t;
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id) || ids.has(id)) return null;
+    if (typeof simhash !== 'string' || !/^[0-9a-f]{16}$/.test(simhash)) return null;
+    if (typeof maxDistance !== 'number' || !Number.isInteger(maxDistance) || maxDistance < 0 || maxDistance > LIMITS.maxTemplateDistance) return null;
+    if (typeof label !== 'string' || !label || label.length > LIMITS.maxLabel) return null;
+    ids.add(id);
+    out.push({ id, simhash, maxDistance, label });
+  }
+  return out;
 }

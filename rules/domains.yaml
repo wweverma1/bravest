@@ -1,10 +1,28 @@
-
 domains:
   - domain: celebritiesdeaths.com
-    reason: AI-generated news site; NewsGuard documented it publishing a fabricated report of a sitting US president's death (2023)
-    source: https://www.newsguardtech.com/special-reports/ai-tracking-center/
+    reason: NewsGuard Rise of the Newsbots (May 2023) lists it among 49 AI-generated news sites; published an obituary-style article containing leftover chatbot refusal text
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
 
   - domain: tnewsnetwork.com
-    reason: Identified by NewsGuard as an Unreliable AI-Generated News site (mass-produced AI articles, no editorial oversight)
-    source: https://www.newsguardtech.com/special-reports/ai-tracking-center/
+    reason: NewsGuard Rise of the Newsbots (May 2023) shows an AI-generated headline from this anonymously run site registered February 2023
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
 
+  - domain: countylocalnews.com
+    reason: NewsGuard Rise of the Newsbots (May 2023) documents an article on this site containing leftover AI refusal text
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
+
+  - domain: getintoknowledge.com
+    reason: NewsGuard Rise of the Newsbots (May 2023) found it publishing AI-generated clickbait
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
+
+  - domain: bestbudgetusa.com
+    reason: NewsGuard Rise of the Newsbots (May 2023) found dozens of AI-rewritten summaries of other outlets' articles with generative-AI phrasing
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
+
+  - domain: historyfact.in
+    reason: NewsGuard Rise of the Newsbots (May 2023) describes it as an anonymously run AI-generated site
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/
+
+  - domain: wavefunction.info
+    reason: NewsGuard Rise of the Newsbots (May 2023) cites its articles as AI-written; registered March 2023
+    source: https://www.newsguardtech.com/special-reports/newsbots-ai-generated-news-websites-proliferating/

@@ -85,9 +85,11 @@ describe('calibration', () => {
     expect(v.shortLabel.length).toBeLessThanOrEqual(32);
   });
 
-  it('generic SEO article crosses Balanced', () => {
+  it('generic SEO article built from one signal family reaches Strict but is held just under Balanced', () => {
     const text = "When it comes to choosing the perfect hiking boots, there are several factors to consider. Comfort, durability, and support all play a crucial role in ensuring a positive experience on the trail. Additionally, it's important to note that every hiker's needs are unique. In today's fast-paced world, by following these tips, you'll be well on your way to finding the ideal pair. Happy hiking!";
-    expect(score({ kind: 'article', domain: 'trailgear.example', text }).score).toBeGreaterThanOrEqual(BALANCED);
+    const r = score({ kind: 'article', domain: 'trailgear.example', text });
+    expect(r.score).toBeGreaterThanOrEqual(SENSITIVITY_THRESHOLD.strict.slop);
+    expect(r.score).toBeLessThan(BALANCED);
   });
 
   it('faceless clickbait titles reach at least the strict uncertain band', () => {
