@@ -1,7 +1,8 @@
 import type { Mode, PlaceholderStyle, Sensitivity, ThemeId } from '../shared/types';
 import { REPO_URL, SPONSOR_URL } from '../shared/settings';
-import { $, setSwitch, setText } from '../popup/dom';
-import { buildReportUrl, type ReportKind } from '../popup/issue';
+import { $, setSwitch } from '../popup/dom';
+import { buildBugUrl, detectBrowser } from '../popup/issue';
+import { detectOS } from '../popup/os';
 import { openUrl } from '../popup/platform';
 import { patchSettings, state, subscribe } from '../popup/state';
 import { syncIllus } from './illus';
@@ -62,19 +63,14 @@ export function mountPrefs(opts: { onTheme: (t: ThemeId) => void }): void {
   $('aio-toggle').addEventListener('click', () => { if (state.settings) void patchSettings({ collapseAiOverviews: !state.settings.collapseAiOverviews }); });
   $('sync-toggle').addEventListener('click', () => { if (state.settings) void patchSettings({ ruleSync: !state.settings.ruleSync }); });
 
-  const kind = $<HTMLSelectElement>('report-kind');
-  const target = $<HTMLInputElement>('report-target');
-  kind.addEventListener('change', () => {
-    const k = kind.value as ReportKind;
-    setText($('report-target-label'), k === 'slop-domain' ? 'Website' : 'Link');
-    target.placeholder = k === 'slop-channel' ? 'https://www.youtube.com/@channel' : k === 'slop-domain' ? 'example.com' : 'https://…';
-  });
+  const what = $<HTMLTextAreaElement>('bug-what');
   $<HTMLFormElement>('report').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!what.value.trim()) { what.focus(); return; }
     const s = state.settings;
-    openUrl(buildReportUrl(kind.value as ReportKind, target.value, $<HTMLTextAreaElement>('report-note').value, {
+    openUrl(buildBugUrl(what.value, $<HTMLTextAreaElement>('bug-steps').value, {
       version: state.version, mode: s?.mode, sensitivity: s?.sensitivity, engine: s?.engine,
-    }));
+    }, { browser: detectBrowser(), os: detectOS() }));
   });
   wireLink('star', REPO_URL);
   wireLink('sponsor', SPONSOR_URL);

@@ -51,14 +51,15 @@ body:
   - type: dropdown
     id: engine
     attributes:
-      label: AI engine (popup > Engine tab)
+      label: AI helper (Settings > AI helper)
       options:
-        - Built-in rules only (Layer 1)
+        - Built-in rules only
         - Chrome built-in AI (Gemini Nano)
         - Ollama
         - llama.cpp
+        - LM Studio
         - Transformers.js (experimental)
-        - Bring your own key
+        - OpenRouter or my own key
         - Not sure
     validations:
       required: true

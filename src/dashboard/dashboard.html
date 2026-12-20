@@ -168,18 +168,13 @@
       <h2 id="h-community">Help everyone</h2>
       <div class="grid2">
         <form class="card pad form" id="report">
-          <h3>Tell us about a mistake</h3>
-          <select id="report-kind" class="input" aria-label="What kind">
-            <option value="false-positive">Bravest hid a real post</option>
-            <option value="slop-domain">This website is junk</option>
-            <option value="slop-channel">This channel or account is junk</option>
-          </select>
-          <label class="lbl" for="report-target" id="report-target-label">Link</label>
-          <input class="input mono" id="report-target" type="text" autocomplete="off" spellcheck="false" placeholder="https://…">
-          <label class="lbl" for="report-note">Note (optional)</label>
-          <textarea class="input" id="report-note" rows="2"></textarea>
-          <button type="submit" class="btn primary">Open on GitHub</button>
-          <p class="fine muted">Nothing is sent until you press Submit there.</p>
+          <h3>Report a bug</h3>
+          <label class="lbl" for="bug-what">What went wrong?</label>
+          <textarea class="input" id="bug-what" rows="3" required placeholder="The popup stays blank when I open it"></textarea>
+          <label class="lbl" for="bug-steps">How can we see it too? (optional)</label>
+          <textarea class="input" id="bug-steps" rows="2" placeholder="1. Open youtube.com  2. Scroll down"></textarea>
+          <button type="submit" class="btn primary">Create GitHub issue</button>
+          <p class="fine muted">GitHub opens with this filled in. Press Submit there to send it.</p>
         </form>
         <div class="stack">
           <div class="card pad">

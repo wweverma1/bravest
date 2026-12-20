@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HiddenEntry } from '../../src/shared/types';
 import { coverageFor, isRestrictedUrl, matchPattern, siteKey } from '../../src/popup/coverage';
-import { buildFeedbackBatch, buildReportUrl, buildUrl, MAX_ISSUE_URL, normalizeDomain } from '../../src/popup/issue';
+import { buildBugUrl, buildFeedbackBatch, buildUrl, detectBrowser, MAX_ISSUE_URL } from '../../src/popup/issue';
 import { detectOS, setupFor } from '../../src/popup/os';
 import { originPattern } from '../../src/popup/coverage';
 
@@ -27,32 +27,37 @@ describe('issue URLs', () => {
     expect(u).toBe('https://x/new?title=a%20b%26c%3Dd%23e');
   });
 
-  it('builds a prefilled false-positive report', () => {
-    const u = new URL(buildReportUrl('false-positive', 'https://www.reddit.com/r/a?b=1&c=2', 'Real human post', ctx));
+  it('builds a prefilled bug report', () => {
+    const u = new URL(buildBugUrl('Popup stays blank\nafter update', '1. Open popup', { ...ctx, engine: 'ollama' }, { browser: 'Brave', os: 'mac' }));
     expect(u.origin + u.pathname).toBe('https://github.com/wweverma1/bravest/issues/new');
-    expect(u.searchParams.get('template')).toBe('false-positive.yml');
-    expect(u.searchParams.get('labels')).toBe('false-positive');
-    expect(u.searchParams.get('title')).toBe('[False positive] https://www.reddit.com/r/a?b=1&c=2');
-    expect(u.searchParams.get('target')).toBe('https://www.reddit.com/r/a?b=1&c=2');
-    expect(u.searchParams.get('details')).toBe('Real human post');
+    expect(u.searchParams.get('template')).toBe('bug.yml');
+    expect(u.searchParams.get('labels')).toBe('bug');
+    expect(u.searchParams.get('title')).toBe('[Bug] Popup stays blank');
+    expect(u.searchParams.get('details')).toBe('Popup stays blank\nafter update');
+    expect(u.searchParams.get('steps')).toBe('1. Open popup');
+    expect(u.searchParams.get('browser')).toBe('Brave');
+    expect(u.searchParams.get('os')).toBe('macOS');
+    expect(u.searchParams.get('engine')).toBe('Ollama');
     expect(u.searchParams.get('context')).toContain('Bravest v0.1.0');
-    expect(u.searchParams.has('body')).toBe(false);
   });
 
-  it('trims long notes so the report URL stays under the limit', () => {
-    const url = buildReportUrl('false-positive', 'https://example.com/a', '€ & = #'.repeat(600), ctx);
+  it('leaves the engine empty when it is on auto', () => {
+    const u = new URL(buildBugUrl('Broken', '', ctx));
+    expect(u.searchParams.has('engine')).toBe(false);
+    expect(u.searchParams.has('steps')).toBe(false);
+  });
+
+  it('trims long bug reports so the URL stays under the limit', () => {
+    const url = buildBugUrl('€ & = #'.repeat(600), '€ & = #'.repeat(400), ctx);
     expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL);
-    const details = new URL(url).searchParams.get('details')!;
-    expect(details.length).toBeGreaterThan(100);
-    expect(details.endsWith('…')).toBe(true);
+    expect(new URL(url).searchParams.get('details')!.length).toBeGreaterThan(100);
   });
 
-  it('normalises slop domains', () => {
-    expect(normalizeDomain('https://WWW.Content-Farm.com/x/y')).toBe('content-farm.com');
-    expect(normalizeDomain('www.foo.io')).toBe('foo.io');
-    const u = new URL(buildReportUrl('slop-domain', 'https://www.farm.net/p', '', ctx));
-    expect(u.searchParams.get('title')).toBe('[Slop domain] farm.net');
-    expect(u.searchParams.get('labels')).toBe('slop-domain,rules');
+  it('names the browser', () => {
+    expect(detectBrowser({ brave: {}, userAgent: 'Chrome/120' })).toBe('Brave');
+    expect(detectBrowser({ userAgent: 'Mozilla/5.0 Chrome/120 Safari/537 Edg/120' })).toBe('Edge');
+    expect(detectBrowser({ userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/130' })).toBe('Firefox');
+    expect(detectBrowser({ userAgent: 'Mozilla/5.0 Chrome/120 Safari/537' })).toBe('Chrome');
   });
 });
 

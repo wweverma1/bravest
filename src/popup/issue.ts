@@ -4,12 +4,14 @@ import type { HiddenEntry } from '../shared/types';
 export const ISSUE_URL = `${REPO_URL}/issues/new`;
 export const MAX_ISSUE_URL = 7500;
 
-export type ReportKind = 'false-positive' | 'slop-domain' | 'slop-channel';
-
-export const REPORT_KINDS: Record<ReportKind, { label: string; template: string; labels: string; prefix: string; field: string }> = {
-  'false-positive': { label: 'Report false positive', template: 'false-positive.yml', labels: 'false-positive', prefix: 'False positive', field: 'Page or item URL' },
-  'slop-domain': { label: 'Submit slop domain', template: 'slop-domain.yml', labels: 'slop-domain,rules', prefix: 'Slop domain', field: 'Domain' },
-  'slop-channel': { label: 'Submit slop channel', template: 'slop-channel.yml', labels: 'slop-channel,rules', prefix: 'Slop channel', field: 'Channel / account URL' },
+export const BUG_ENGINE: Record<string, string> = {
+  layer1: 'Built-in rules only',
+  nano: 'Chrome built-in AI (Gemini Nano)',
+  ollama: 'Ollama',
+  llamacpp: 'llama.cpp',
+  lmstudio: 'LM Studio',
+  transformers: 'Transformers.js (experimental)',
+  byok: 'OpenRouter or my own key',
 };
 
 export interface ReportContext {
@@ -28,16 +30,6 @@ export function buildUrl(base: string, params: [string, string | undefined][]): 
   return q ? `${base}?${q}` : base;
 }
 
-export function normalizeDomain(input: string): string {
-  const s = input.trim();
-  try {
-    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);
-    return u.hostname.toLowerCase().replace(/^www\./, '');
-  } catch {
-    return s.toLowerCase();
-  }
-}
-
 export function contextLine(ctx: ReportContext): string {
   const bits = [`Bravest v${ctx.version}`];
   if (ctx.mode) bits.push(`mode: ${ctx.mode}`);
@@ -47,22 +39,53 @@ export function contextLine(ctx: ReportContext): string {
   return bits.join(' · ');
 }
 
-export function buildReportUrl(kind: ReportKind, target: string, note: string, ctx: ReportContext): string {
-  const k = REPORT_KINDS[kind];
-  const t = (kind === 'slop-domain' ? normalizeDomain(target) : target.trim()).slice(0, 500);
-  const make = (details: string) => buildUrl(ISSUE_URL, [
-    ['template', k.template],
-    ['labels', k.labels],
-    ['title', `[${k.prefix}] ${t}`.slice(0, 200)],
-    ['target', t],
+export interface BugEnv {
+  browser?: string;
+  os?: string;
+}
+
+export function detectBrowser(nav: { userAgent?: string; brave?: unknown } | undefined = typeof navigator !== 'undefined' ? navigator as Navigator & { brave?: unknown } : undefined): string {
+  if (nav?.brave) return 'Brave';
+  const ua = nav?.userAgent ?? '';
+  if (/Firefox\//.test(ua)) return 'Firefox';
+  if (/Edg\//.test(ua)) return 'Edge';
+  if (/OPR\//.test(ua)) return 'Opera';
+  if (/Vivaldi\//.test(ua)) return 'Vivaldi';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua)) return 'Safari';
+  return 'Other';
+}
+
+const OS_OPTION: Record<string, string> = { windows: 'Windows', mac: 'macOS', linux: 'Linux' };
+
+function bugTitle(details: string): string {
+  const first = details.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const short = first.length > 80 ? `${first.slice(0, 79).trimEnd()}…` : first;
+  return `[Bug] ${short}`;
+}
+
+export function buildBugUrl(what: string, steps: string, ctx: ReportContext, env: BugEnv = {}): string {
+  const make = (details: string, how: string) => buildUrl(ISSUE_URL, [
+    ['template', 'bug.yml'],
+    ['labels', 'bug'],
+    ['title', bugTitle(what)],
     ['details', details],
+    ['steps', how],
+    ['browser', env.browser],
+    ['os', env.os ? OS_OPTION[env.os] ?? 'Other' : undefined],
+    ['engine', ctx.engine ? BUG_ENGINE[ctx.engine] : undefined],
     ['context', contextLine(ctx)],
   ]);
-  let details = note.trim().slice(0, 2000);
-  let url = make(details);
+  let details = what.trim().slice(0, 3000);
+  let how = steps.trim().slice(0, 2000);
+  let url = make(details, how);
+  while (url.length > MAX_ISSUE_URL && how.length > 0) {
+    how = how.slice(0, Math.max(0, how.length - Math.ceil((url.length - MAX_ISSUE_URL) / 3) - 1)).trimEnd();
+    url = make(details, how ? `${how}…` : '');
+  }
   while (url.length > MAX_ISSUE_URL && details.length > 0) {
     details = details.slice(0, Math.max(0, details.length - Math.ceil((url.length - MAX_ISSUE_URL) / 3) - 1)).trimEnd();
-    url = make(details ? `${details}…` : '');
+    url = make(details ? `${details}…` : '', '');
   }
   return url;
 }
