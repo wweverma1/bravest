@@ -1,0 +1,407 @@
+import type { CompiledRules, ContentItem, HeuristicResult, ReasonCode, Verdict } from '../shared/types';
+import { SENSITIVITY_THRESHOLD } from '../shared/types';
+import { domainMatches } from '../shared/settings';
+import { CONTENT_CREDENTIALS, isAiLabel } from './metadata';
+import { assessJudgeability } from './abstain';
+
+export interface Layer1Context {
+  rules: CompiledRules;
+  blockedDomains: string[];
+  blockedAuthors: string[];
+  extraSignals?: HeuristicResult['signals'];
+}
+
+type Signal = HeuristicResult['signals'][number];
+
+const MAX_TEXT = 5000;
+
+const FAMILY_CAP: Record<string, number> = {
+  opener: 0.75,
+  reply: 0.6,
+  title: 0.3,
+  vocab: 0.35,
+  extra: 0.6,
+  cadence: 0.45,
+  bait: 0.6,
+  hashtags: 0.3,
+  video: 0.75,
+  density: 0.4,
+  rule: 0.5,
+  label: 0.2,
+};
+
+const CODE_FAMILY: Record<string, string> = {
+  'template-opener': 'opener',
+  'template-cadence': 'cadence',
+  'engagement-bait': 'bait',
+  'low-density': 'density',
+  'ai-voiceover': 'video',
+  'rule-pattern': 'rule',
+};
+
+export const CODE_LABEL: Record<ReasonCode, string> = {
+  'rule-domain': 'Content farm',
+  'rule-author': 'Listed slop account',
+  'rule-pattern': 'Community rule',
+  'ai-label': 'Made with AI label',
+  'template-opener': 'Generic AI template',
+  'template-cadence': 'Template cadence',
+  'engagement-bait': 'Engagement bait',
+  'low-density': 'Low information',
+  'ai-voiceover': 'AI voiceover compilation',
+  'model-judgement': 'Model judgement',
+  'user-override': 'Blocked by you',
+  'template-cluster': 'Copy-paste template',
+  'ungrounded-reply': 'Off-topic generic reply',
+  'author-history': 'Repeat slop account',
+  'lm-likelihood': 'Machine-like text',
+  provenance: 'Chatbot output',
+  clean: 'Looks fine',
+};
+
+interface CompiledPattern { re: RegExp; weight: number; code: ReasonCode; label: string; id: string }
+interface CompiledRuleSet { patterns: CompiledPattern[]; authors: Set<string> }
+const compiledCache = new WeakMap<CompiledRules, CompiledRuleSet>();
+
+function compiled(rules: CompiledRules): CompiledRuleSet {
+  const cached = compiledCache.get(rules);
+  if (cached) return cached;
+  const patterns: CompiledPattern[] = [];
+  for (const p of rules.patterns) {
+    try {
+      patterns.push({ re: new RegExp(p.source, p.flags.replace(/[gy]/g, '')), weight: p.weight, code: p.code, label: p.label, id: p.id });
+    } catch {
+      continue;
+    }
+  }
+  const authors = new Set(rules.authors.map((a) => `${a.platform}:${a.id}`.toLowerCase()));
+  const result = { patterns, authors };
+  compiledCache.set(rules, result);
+  return result;
+}
+
+const PLATFORM_BY_HOST: [string, string][] = [
+  ['youtube.com', 'youtube'], ['youtu.be', 'youtube'], ['reddit.com', 'reddit'], ['x.com', 'x'],
+  ['twitter.com', 'x'], ['linkedin.com', 'linkedin'], ['medium.com', 'medium'], ['tiktok.com', 'tiktok'],
+  ['instagram.com', 'instagram'], ['facebook.com', 'facebook'], ['threads.net', 'threads'],
+  ['bsky.app', 'bluesky'], ['google.com', 'google'],
+];
+
+export function platformOf(host: string): string {
+  const h = (host || '').toLowerCase();
+  for (const [d, p] of PLATFORM_BY_HOST) if (h === d || h.endsWith('.' + d)) return p;
+  return '';
+}
+
+function authorKeys(item: ContentItem): string[] {
+  const keys: string[] = [];
+  const plat = platformOf(item.domain);
+  for (const v of [item.authorId, item.author]) {
+    const x = v?.trim().toLowerCase();
+    if (!x) continue;
+    keys.push(x);
+    if (plat && !x.startsWith(plat + ':')) keys.push(`${plat}:${x}`);
+  }
+  return keys;
+}
+
+const EMOJI_RE = /\p{Extended_Pictographic}/gu;
+const LINE_EMOJI_BULLET = /^\s*(?:\p{Extended_Pictographic}|[0-9#*]\uFE0F?\u20E3|[→➡➜▶►•✓✔☑])/u;
+const WORD_RE = /[\p{L}\p{N}'’-]+/gu;
+
+const VOCAB_PREFIX = '· vocab-';
+const STRONG_PATTERN_WEIGHT = 0.2;
+
+const PROVENANCE_RE = /(?:^|[.!?:]\s+|\n)(as an ai language model,|i cannot fulfill (?:this|that|your) request|i'?m sorry,? but i (?:can(?:no|')t|am unable to) (?:assist|help|fulfill|comply)(?: you)? with (?:this|that|your) request|as of my last (?:knowledge )?update|my knowledge cut-?off (?:date )?is)/i;
+const REGENERATE_RE = /(?:^|\n)\s*regenerate response\s*$/i;
+const META_DISCUSSION_RE = /\b(?:chatgpt|gpt|llm|bot|bots|lol|lmao|phrase|tell|copy[- ]?pasted?|screenshot)\b|["'“‘]\s*$/i;
+
+function provenanceMatch(text: string): string | null {
+  if (REGENERATE_RE.test(text)) return 'regenerate response';
+  const m = PROVENANCE_RE.exec(text);
+  if (!m) return null;
+  const before = text.slice(Math.max(0, m.index - 120), m.index + (m[0].length - m[1].length));
+  if (META_DISCUSSION_RE.test(before)) return null;
+  return m[1].toLowerCase();
+}
+
+const FLUFF_WORDS = new Set([
+  'great', 'amazing', 'awesome', 'insightful', 'insights', 'insight', 'thanks', 'thank', 'you', 'for', 'sharing',
+  'post', 'love', 'this', 'so', 'really', 'very', 'valuable', 'inspiring', 'well', 'said', 'absolutely', 'agree',
+  'totally', 'such', 'a', 'an', 'the', 'is', 'and', 'of', 'perspective', 'point', 'points', 'share', 'nice',
+  'fantastic', 'excellent', 'powerful', 'reminder', 'spot', 'on', 'brilliant', 'incredible', 'informative',
+  'helpful', 'content', 'keep', 'it', 'up', 'work', 'job', 'interesting', 'wow', 'couldn', 't', 'more', 'what',
+  'take', 'truly', 'game', 'changer', 'needed', 'to', 'hear', 'today', 'thought', 'provoking', 'resonates',
+  'congrats', 'congratulations', 'well-deserved', 'deserved', 'much', 'appreciate', 'it’s', "it's",
+]);
+
+const INFORMAL_RE = /\b(?:lol|lmao|lmfao|rofl|tbh|tbf|idk|imo|imho|ngl|fwiw|btw|smh|wtf|omg|kinda|sorta|gonna|wanna|gotta|dunno|yeah|yep|nope|nah|meh|ugh|haha+|hehe|bruh|dude|pls|plz|thx|ur|cuz)\b/gi;
+const DROPPED_APOSTROPHE_RE = /\b(?:dont|cant|wont|didnt|doesnt|isnt|wasnt|arent|couldnt|shouldnt|wouldnt|ive|youre|thats|whats|theres)\b/gi;
+const LOWERCASE_SENTENCE_START_RE = /[.!?] [a-z]/g;
+const CODE_RE = /```|`[^`\n]{2,60}`|\b[a-z_]+\([^)]{0,40}\)|=>|\bnpm\b|\bpip install\b|\bsudo\b|\.(?:js|ts|py|rs|go|cpp|json|yaml)\b/;
+const HOOK_RE = /(?:^|\n)\s*(?:here'?s (?:the thing|the kicker|the truth|why|how|what happened|the catch)|the (?:result|truth|lesson|secret|kicker|catch|problem|answer|best part|twist|reality|difference|takeaway)|the (?:best|worst) part|plot twist|my take|the bottom line)\s*[?:]/gi;
+const TRIADIC_NEGATION_RE = /\b(?:not|no) [\w’']+(?: [\w’']+)?[.,]\s+(?:not|no) [\w’']+(?: [\w’']+)?[.,]/i;
+const TRIPLET_RE = /\b[\w’'-]+, [\w’'-]+,? and [\w’'-]+\b/g;
+const HASHTAG_RE = /(?:^|\s)#[\p{L}\p{N}_]{2,}/gu;
+
+function saturate(weights: number[]): number {
+  let keep = 1;
+  for (const w of weights) keep *= 1 - Math.max(0, Math.min(1, w));
+  return 1 - keep;
+}
+
+function countMatches(re: RegExp, s: string): number {
+  re.lastIndex = 0;
+  let n = 0;
+  while (re.exec(s)) n++;
+  re.lastIndex = 0;
+  return n;
+}
+
+function sentencesOf(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => /\p{L}/u.test(s));
+}
+
+function wordsOf(s: string): string[] {
+  return s.match(WORD_RE) ?? [];
+}
+
+function decisiveResult(code: ReasonCode, detail: string): HeuristicResult {
+  return { score: 1, signals: [{ code, weight: 1, detail }], decisive: true };
+}
+
+function hardRuleResult(item: ContentItem, ctx: Layer1Context, rules: CompiledRuleSet): HeuristicResult | null {
+  const hosts = [item.domain, item.linkDomain].filter((h): h is string => !!h);
+  if (ctx.blockedDomains.length && hosts.some((h) => domainMatches(h, ctx.blockedDomains))) {
+    return decisiveResult('user-override', 'Blocked by you · domain');
+  }
+  if (ctx.blockedAuthors.length) {
+    const blocked = new Set(ctx.blockedAuthors.map((a) => a.trim().toLowerCase()));
+    if (authorKeys(item).some((k) => blocked.has(k))) return decisiveResult('user-override', 'Blocked by you · author');
+  }
+  if (ctx.rules.domains.length && hosts.some((h) => domainMatches(h, ctx.rules.domains))) {
+    return decisiveResult('rule-domain', 'Content farm · community list');
+  }
+  const plat = platformOf(item.domain);
+  if (rules.authors.size && plat) {
+    const listed = authorKeys(item).some((k) => rules.authors.has(k.startsWith(plat + ':') ? k : `${plat}:${k}`));
+    if (listed) return decisiveResult('rule-author', 'Listed slop account · community list');
+  }
+  const published = item.kind === 'article' || item.kind === 'search-result';
+  const leaked = published ? provenanceMatch((item.rawText || item.text || '').slice(0, MAX_TEXT)) : null;
+  if (leaked) return decisiveResult('provenance', `Chatbot output · ${leaked.slice(0, 40)}`);
+  const aiLabel = item.labels?.find((l) => isAiLabel(l) || l === 'AI-generated (Content Credentials)');
+  if (aiLabel) return decisiveResult('ai-label', `Made with AI label · ${aiLabel.slice(0, 40)}`);
+  return null;
+}
+
+function cadenceSignals(text: string, lines: string[], nWords: number): Signal[] {
+  const out: Signal[] = [];
+  if (lines.length >= 6 && text.length >= 200) {
+    const shortLines = lines.filter((l) => wordsOf(l).length <= 16 && sentencesOf(l).length <= 1).length;
+    if (shortLines / lines.length >= 0.75) {
+      out.push({ code: 'template-cadence', weight: 0.12 + 0.1 * Math.min(1, (lines.length - 6) / 10), detail: `Template cadence · broetry ${lines.length} lines` });
+    }
+  }
+  const emojiBullets = lines.filter((l) => LINE_EMOJI_BULLET.test(l)).length;
+  if (emojiBullets >= 3) {
+    out.push({ code: 'template-cadence', weight: Math.min(0.3, 0.12 + 0.03 * (emojiBullets - 3)), detail: `Template cadence · ${emojiBullets} emoji bullets` });
+  }
+  const nEmoji = countMatches(EMOJI_RE, text);
+  if (nEmoji >= 5 && nWords > 0 && nEmoji / nWords > 0.06) {
+    out.push({ code: 'template-cadence', weight: 0.08, detail: 'Template cadence · emoji density' });
+  }
+  const dashes = countMatches(/—/g, text);
+  if (dashes >= 3 && nWords > 0 && (dashes / nWords) * 100 >= 1.2) {
+    out.push({ code: 'template-cadence', weight: 0.08, detail: 'Template cadence · em-dash density' });
+  }
+  const hooks = countMatches(HOOK_RE, text);
+  if (hooks) out.push({ code: 'template-cadence', weight: Math.min(0.3, 0.14 * hooks), detail: `Template cadence · ${hooks} colon hook(s)` });
+  if (TRIADIC_NEGATION_RE.test(text)) out.push({ code: 'template-cadence', weight: 0.14, detail: 'Template cadence · triadic negation' });
+  const triplets = countMatches(TRIPLET_RE, text);
+  if (triplets >= 3) out.push({ code: 'template-cadence', weight: Math.min(0.15, 0.05 * triplets), detail: `Template cadence · rule of three x${triplets}` });
+  const sentences = sentencesOf(text);
+  if (sentences.length >= 6 && nWords >= 60) {
+    const lens = sentences.map((s) => wordsOf(s).length);
+    const mean = lens.reduce((a, b) => a + b, 0) / lens.length;
+    const sd = Math.sqrt(lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length);
+    const cv = sd / (mean || 1);
+    if (cv < 0.3 && mean >= 12) out.push({ code: 'template-cadence', weight: 0.12, detail: `Template cadence · uniform sentences cv=${cv.toFixed(2)}` });
+  }
+  const anaphora = anaphoraCount(sentences);
+  if (anaphora >= 3) out.push({ code: 'template-cadence', weight: Math.min(0.25, 0.08 * anaphora), detail: `Template cadence · anaphora x${anaphora}` });
+  if (STACCATO_RE.test(text)) out.push({ code: 'template-cadence', weight: 0.1, detail: 'Template cadence · staccato emphasis' });
+  return out;
+}
+
+const STACCATO_RE = /(?:^|\s)[A-Z][a-z]+\. [A-Z][a-z]+\. [A-Z][a-z]+\.(?:\s|$)/;
+
+function anaphoraCount(sentences: string[]): number {
+  const openers = new Map<string, number>();
+  for (const sentence of sentences) {
+    const head = wordsOf(sentence).slice(0, 2).join(' ').toLowerCase();
+    if (head.split(' ').length === 2) openers.set(head, (openers.get(head) ?? 0) + 1);
+  }
+  return Math.max(0, ...openers.values());
+}
+
+const STRUCTURAL_DETAIL_RE = /broetry|emoji bullets|colon hook|hashtags|anaphora|triadic negation|staccato/;
+
+function densitySignals(words: string[]): Signal[] {
+  const out: Signal[] = [];
+  const n = words.length;
+  if (n >= 3 && n <= 40) {
+    const fluff = words.filter((w) => FLUFF_WORDS.has(w.toLowerCase())).length / n;
+    if (fluff >= 0.75) out.push({ code: 'low-density', weight: 0.3, detail: 'Low information · generic praise' });
+  }
+  if (n >= 80) {
+    const sample = words.slice(0, 200).map((w) => w.toLowerCase());
+    const ttr = new Set(sample).size / sample.length;
+    if (ttr < 0.38) out.push({ code: 'low-density', weight: 0.1, detail: `Low information · repetitive (ttr ${ttr.toFixed(2)})` });
+  }
+  return out;
+}
+
+function titleSignals(item: ContentItem, title: string): Signal[] {
+  if (!title || !(item.kind === 'video' || item.kind === 'article' || item.kind === 'search-result')) return [];
+  const out: Signal[] = [];
+  const titleWords = title.match(/[A-Za-z][A-Za-z']+/g) ?? [];
+  const caps = titleWords.filter((w) => w.length >= 4 && w === w.toUpperCase()).length;
+  if (caps >= 2) out.push({ code: 'ai-voiceover', weight: caps >= 4 ? 0.2 : 0.12, detail: `Clickbait title · format: ${caps} all-caps words` });
+  if (/[!?]{2,}|!\s*$/.test(title)) out.push({ code: 'ai-voiceover', weight: 0.06, detail: 'Clickbait title · format: punctuation' });
+  if (countMatches(EMOJI_RE, title) >= 2) out.push({ code: 'ai-voiceover', weight: 0.08, detail: 'Clickbait title · format: emoji' });
+  return out;
+}
+
+function familyOf(s: Signal): string {
+  if (s.detail?.includes(VOCAB_PREFIX)) return 'vocab';
+  if (s.detail?.includes('hashtags')) return 'hashtags';
+  if (s.code === 'ai-label') return 'label';
+  if (s.detail?.startsWith('Generic reply') || s.detail?.startsWith('Generic review')) return 'reply';
+  if (s.detail?.includes('· format:')) return 'title';
+  return CODE_FAMILY[s.code] ?? 'extra';
+}
+
+function combine(signals: Signal[], corroborationBoost = true): number {
+  const families = new Map<string, number[]>();
+  for (const s of signals) {
+    if (s.weight <= 0) continue;
+    const key = familyOf(s);
+    const list = families.get(key);
+    if (list) list.push(s.weight);
+    else families.set(key, [s.weight]);
+  }
+  const familyScores = [...families].map(([k, ws]) => Math.min(FAMILY_CAP[k] ?? 0.5, saturate(ws)));
+  const raw = saturate(familyScores);
+  if (!corroborationBoost) return raw;
+  const phrases = signals.filter((x) => x.weight >= 0.1 && /· [a-z0-9-]+$/.test(x.detail ?? '') && !x.detail?.includes(VOCAB_PREFIX)).length;
+  const independent = familyScores.filter((x) => x >= CORROBORATION_MIN).length + (phrases >= 3 ? 1 : 0) + (phrases >= 5 ? 1 : 0);
+  const exponent = CORROBORATION_EXPONENT[Math.min(independent, CORROBORATION_EXPONENT.length - 1)];
+  return 1 - (1 - raw) ** exponent;
+}
+
+const CORROBORATION_MIN = 0.1;
+const CORROBORATION_EXPONENT = [1, 1, 1.8, 2.6];
+
+function humanRegisterMarkers(text: string, nWords: number): number {
+  const trimmed = text.trim();
+  const unterminatedLowercase = nWords > 8 && /^[a-z]/.test(trimmed) && !/[.!?)]$/.test(trimmed) ? 1 : 0;
+  return countMatches(INFORMAL_RE, text) + countMatches(DROPPED_APOSTROPHE_RE, text) +
+    countMatches(LOWERCASE_SENTENCE_START_RE, text) + (CODE_RE.test(text) ? 2 : 0) + unterminatedLowercase;
+}
+
+function finish(signals: Signal[], score: number): HeuristicResult {
+  signals.sort((a, b) => b.weight - a.weight);
+  return { score: Math.round(Math.min(1, Math.max(0, score)) * 1000) / 1000, signals, decisive: false };
+}
+
+export function scoreItem(item: ContentItem, ctx: Layer1Context): HeuristicResult {
+  const rules = compiled(ctx.rules);
+  const hard = hardRuleResult(item, ctx, rules);
+  if (hard) return hard;
+
+  const extra = (ctx.extraSignals ?? []).filter((x) => x.weight > 0);
+  const signals: Signal[] = [];
+  if (item.labels?.includes(CONTENT_CREDENTIALS)) {
+    signals.push({ code: 'ai-label', weight: 0.05, detail: 'Content Credentials · provenance present' });
+  }
+
+  const title = (item.title ?? '').slice(0, 300);
+  const text = (item.rawText || item.text || '').slice(0, MAX_TEXT);
+  const body = title && !text.startsWith(title) ? `${title}\n${text}` : text || title;
+  if (!body.trim()) return finish([...signals, ...extra], combine(extra));
+
+  const patternSignals: Signal[] = [];
+  for (const p of rules.patterns) {
+    if (p.re.test(body)) patternSignals.push({ code: p.code, weight: p.weight, detail: `${p.label} · ${p.id}` });
+  }
+
+  const judgeability = assessJudgeability(item);
+  if (!judgeability.judgeable) {
+    const strong = patternSignals.filter((p) => p.weight >= STRONG_PATTERN_WEIGHT);
+    const kept = [...signals, ...strong, ...extra];
+    if (judgeability.reason === 'short') {
+      const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+      const structural = cadenceSignals(text, lines, wordsOf(text).length).filter((x) => STRUCTURAL_DETAIL_RE.test(x.detail ?? ''));
+      const tags = countMatches(HASHTAG_RE, body);
+      if (tags >= 4) structural.push({ code: 'engagement-bait', weight: Math.min(0.3, 0.1 + 0.04 * (tags - 4)), detail: `Engagement bait · ${tags} hashtags` });
+      kept.push(...structural);
+    }
+    let score = combine(kept, false);
+    if (item.kind !== 'video' && body.trim().length < 40) score *= 0.6;
+    kept.push({ code: 'clean', weight: 0, detail: `Abstained · ${judgeability.reason}` });
+    return finish(kept, score);
+  }
+
+  const words = wordsOf(text);
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const soft: Signal[] = [...patternSignals.filter((p) => !p.detail?.includes(VOCAB_PREFIX))];
+  soft.push(...cadenceSignals(text, lines, words.length));
+  const tags = countMatches(HASHTAG_RE, body);
+  if (tags >= 4) soft.push({ code: 'engagement-bait', weight: Math.min(0.3, 0.1 + 0.04 * (tags - 4)), detail: `Engagement bait · ${tags} hashtags` });
+  soft.push(...densitySignals(words));
+  soft.push(...titleSignals(item, title));
+
+  const vocab = patternSignals.filter((p) => p.detail?.includes(VOCAB_PREFIX));
+  const openerPhrases = soft.filter((x) => familyOf(x) === 'opener').length;
+  const corroborated = extra.length > 0 || openerPhrases >= 2 || soft.some((x) => familyOf(x) !== 'opener');
+  if (vocab.length >= 2 || (vocab.length === 1 && corroborated)) soft.push(...vocab);
+
+  signals.push(...soft, ...extra);
+  let score = combine(signals);
+
+  const markers = humanRegisterMarkers(text, words.length);
+  if (score > 0 && markers >= 1) {
+    const factor = markers >= 3 ? 0.6 : markers === 2 ? 0.72 : 0.85;
+    signals.push({ code: 'clean', weight: -(1 - factor), detail: `Human register · ${markers} informal marker(s)` });
+    score *= factor;
+  }
+
+  const length = body.trim().length;
+  if (item.kind !== 'video') {
+    if (length < 40) score *= 0.6;
+    else if (length < 80) score *= 0.85;
+  }
+
+  return finish(signals, score);
+}
+
+export function toVerdict(r: HeuristicResult, slopThreshold: number = SENSITIVITY_THRESHOLD.balanced.slop): Verdict {
+  const isSlop = r.decisive || r.score >= slopThreshold;
+  const top = r.signals.find((s) => s.weight > 0);
+  if (!isSlop || !top) {
+    return { isSlop: false, confidence: Math.round((1 - r.score) * 100) / 100, reasonCode: 'clean', shortLabel: CODE_LABEL.clean, layer: 1 };
+  }
+  const fromDetail = top.detail?.split(' · ')[0];
+  const shortLabel = (fromDetail && fromDetail.length <= 32 ? fromDetail : CODE_LABEL[top.code]).slice(0, 32);
+  return {
+    isSlop: true,
+    confidence: r.decisive ? 0.99 : Math.round(r.score * 100) / 100,
+    reasonCode: top.code,
+    shortLabel,
+    layer: 1,
+  };
+}

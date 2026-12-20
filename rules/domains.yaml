@@ -1,0 +1,10 @@
+
+domains:
+  - domain: celebritiesdeaths.com
+    reason: AI-generated news site; NewsGuard documented it publishing a fabricated report of a sitting US president's death (2023)
+    source: https://www.newsguardtech.com/special-reports/ai-tracking-center/
+
+  - domain: tnewsnetwork.com
+    reason: Identified by NewsGuard as an Unreliable AI-Generated News site (mass-produced AI articles, no editorial oversight)
+    source: https://www.newsguardtech.com/special-reports/ai-tracking-center/
+

@@ -1,0 +1,127 @@
+
+patterns:
+  - { id: fast-paced-world, re: "\\bin today'?s (?:fast[- ]paced|ever[- ]evolving|rapidly (?:changing|evolving)|digital|competitive|dynamic|modern) (?:world|landscape|age|era|environment|market|business landscape)", weight: 0.3, code: template-opener, label: Generic AI template }
+  - { id: ever-evolving-landscape, re: "\\bever[- ](?:evolving|changing) (?:landscape|world|realm|field)", weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: delve-into, re: "\\bdelv(?:e|es|ing) (?:deep(?:er)? )?into\\b", weight: 0.1, code: template-opener, label: Generic AI template }
+  - { id: lets-dive-in, re: "\\blet'?s dive (?:in|right in|deep|deeper|into)\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: unlock-power, re: "\\bunlock(?:ing)? (?:the (?:full )?(?:power|potential|secrets?)|your (?:full )?potential)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: embark-journey, re: "\\bembark(?:ing)? on (?:a|an|this|your) (?:\\w+ )?(?:journey|adventure|quest)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: navigate-complexities, re: "\\bnavigat(?:e|ing) the (?:complexities|intricacies|nuances|challenges|ever[- ]\\w+)\\b", weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: rich-tapestry, re: "\\b(?:rich|vibrant|intricate) tapestry\\b|\\btapestry of\\b", weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: realm-of, re: "\\b(?:in|into) the (?:realm|world) of\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: testament-to, re: "\\b(?:is|stands as) a (?:true |powerful )?testament to\\b", weight: 0.14, code: template-opener, label: Generic AI template }
+  - { id: game-changer, re: "\\bgame[- ]?changer\\b|\\bgame[- ]changing\\b", weight: 0.1, code: template-opener, label: Generic AI template }
+  - { id: whether-youre, re: "\\bwhether you'?re an? (?:seasoned|experienced|beginner|novice|newbie|first[- ]time)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: look-no-further, re: "\\blook no further\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: comprehensive-guide, re: "\\b(?:this|our|the) (?:comprehensive|ultimate|definitive) guide\\b", weight: 0.14, code: template-opener, label: Generic AI template }
+  - { id: crucial-role, re: "\\bplays? an? (?:crucial|pivotal|vital|key|significant) role\\b", weight: 0.12, code: template-opener, label: Generic AI template }
+  - { id: important-to-note, re: "\\bit(?:'s| is) (?:important|crucial|essential|worth) (?:to note|noting|to remember|to understand)\\b", weight: 0.1, code: template-opener, label: Generic AI template }
+  - { id: not-just-but, re: "\\bit'?s not just (?:a|an|about) [^.!?\\n]{1,40}[,;—–-]+ ?it'?s (?:a|an|about)\\b", weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: isnt-just, re: "\\b(?:isn'?t|is not|wasn'?t) just (?:a|an|about) [^.!?\\n]{1,40}[.;—–-] ?(?:it'?s|it was)\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: seamless-integration, re: "\\bseamless(?:ly)? (?:integrat|experience|blend)", weight: 0.1, code: template-opener, label: Generic AI template }
+  - { id: elevate-your, re: "\\b(?:elevate|supercharge|revolutioni[sz]e|transform) your (?:\\w+ )?(?:game|business|workflow|life|career|brand|skills|productivity|routine)\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: harness-power, re: "\\bharness(?:ing)? the (?:power|potential)\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: delicate-balance, re: "\\b(?:delicate|fine) balance\\b|\\bstrik(?:e|ing) a balance\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: a-world-where, re: "^\\s{0,8}(?:imagine|picture this)[:,]? a world where\\b", flags: im, weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: when-it-comes-to, re: "^\\s{0,8}when it comes to\\b", flags: im, weight: 0.08, code: template-opener, label: Generic AI template }
+  - { id: in-the-world-of, re: "^\\s{0,8}in the (?:dynamic |vast |exciting |ever[- ]\\w+ )?(?:world|realm|landscape) of\\b", flags: im, weight: 0.16, code: template-opener, label: Generic AI template }
+
+  - { id: as-an-ai, re: "\\bas an ai(?: language model| assistant|, i)\\b", weight: 0.45, code: template-opener, label: AI assistant leakage }
+  - { id: knowledge-cutoff, re: "\\b(?:my (?:knowledge|training) (?:cutoff|cut-off|data)|as of my last (?:update|knowledge update|training))\\b", weight: 0.45, code: template-opener, label: AI assistant leakage }
+  - { id: regenerate-response, re: "\\bregenerate response\\b|\\bcertainly!? here(?:'s| is| are)\\b|\\bsure!? here(?:'s| is) (?:a|an|the|your) (?:\\w+ )?(?:post|comment|reply|tweet|caption|response|rewrite|version)\\b", weight: 0.45, code: template-opener, label: AI assistant leakage }
+  - { id: hope-this-helps, re: "\\bi hope (?:this|that) (?:helps|clarifies|gives you|provides)\\b", weight: 0.08, code: template-opener, label: Generic AI template }
+  - { id: feel-free-to, re: "\\bfeel free to (?:reach out|ask|let me know)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: in-conclusion, re: "(?:^|\\n)\\s{0,8}(?:in conclusion|in summary|to sum up|overall|ultimately)[,:]", flags: im, weight: 0.08, code: template-opener, label: Generic AI template }
+  - { id: by-following-tips, re: "\\bby (?:following|implementing|incorporating) (?:these|this|the above) (?:\\w+ )?(?:tips|steps|strategies|practices|techniques)\\b", weight: 0.22, code: template-opener, label: Generic AI template }
+  - { id: remember-key, re: "\\bremember,? (?:the key|consistency is key|it'?s all about|every \\w+ is (?:unique|different))\\b", weight: 0.16, code: template-opener, label: Generic AI template }
+  - { id: happy-x-ing, re: "\\bhappy (?:coding|gardening|cooking|baking|travel(?:l)?ing|investing|reading|writing|learning|hiking|shopping)!", weight: 0.1, code: template-opener, label: Generic AI template }
+  - { id: great-question, re: "^\\s{0,8}(?:great|excellent|fantastic|what a great|such a great) (?:question|point|insight|post|share|take)s?[!.]", flags: im, weight: 0.14, code: template-opener, label: Generic reply }
+  - { id: absolutely-agree, re: "^\\s{0,8}(?:absolutely|totally|couldn'?t agree more)[!.,] (?:this|your|you|great|such)\\b", flags: im, weight: 0.12, code: template-opener, label: Generic reply }
+  - { id: thanks-for-sharing, re: "\\bthanks? (?:you )?for sharing (?:this|these|your)\\b", weight: 0.08, code: template-opener, label: Generic reply }
+  - { id: valuable-insights, re: "\\b(?:valuable|great|insightful|powerful) (?:insights?|perspective|reminder|takeaways?)\\b", weight: 0.08, code: template-opener, label: Generic reply }
+  - { id: resonates, re: "\\b(?:this|it) (?:really |truly |deeply )?resonates\\b", weight: 0.12, code: template-opener, label: Generic reply }
+  - { id: key-takeaways, re: "\\bkey takeaways?\\b", weight: 0.08, code: template-opener, label: Generic AI template }
+
+  - { id: agree-q, re: "(?:^|\\n)\\s{0,8}(?:agree|thoughts|right|wdyt|yes or no|am i wrong)\\s{0,8}\\?+\\s{0,8}(?:👇|⬇️|👀)?\\s{0,8}$", flags: im, weight: 0.22, code: engagement-bait, label: Engagement bait }
+  - { id: humbled-announce, re: "\\bi'?m (?:humbled|thrilled|beyond excited|honou?red) (?:and \\w+ )?to (?:announce|share)\\b", weight: 0.12, code: engagement-bait, label: Engagement bait }
+  - { id: heres-what-i-learned, re: "\\bhere'?s what (?:i|it|they|this|that) (?:learned|taught me|teaches us)\\b|\\b(?:\\d+|three|five|seven|ten) (?:lessons|things) (?:i|it|that) (?:learned|taught me)\\b", weight: 0.2, code: engagement-bait, label: Engagement bait }
+  - { id: thread-emoji, re: "🧵|\\ba thread\\b ?👇|\\(?\\b1/\\d+\\)?\\s{0,8}$", flags: im, weight: 0.12, code: engagement-bait, label: Engagement bait }
+  - { id: comment-x-dm, re: "\\b(?:comment|reply|type|drop)(?: with)? [\"'“‘]?[A-Za-z0-9 ]{1,20}[\"'”’]? (?:below )?(?:and|&) (?:i'?ll|i will|we'?ll) (?:send|dm|share|give)\\b", weight: 0.45, code: engagement-bait, label: Engagement bait }
+  - { id: repost-recycle, re: "♻️|\\brepost (?:this )?(?:if|to help|so)\\b", weight: 0.3, code: engagement-bait, label: Engagement bait }
+  - { id: follow-for-more, re: "\\bfollow (?:me |us )?(?:for more|@\\w+ for)\\b|\\bsmash (?:that|the) (?:like|follow)\\b|\\bhit (?:the )?follow\\b", weight: 0.25, code: engagement-bait, label: Engagement bait }
+  - { id: changed-everything, re: "\\b(?:this|it|that) changed everything\\b", weight: 0.18, code: engagement-bait, label: Engagement bait }
+  - { id: nobody-talking, re: "\\bno ?(?:one|body)(?:'s| is) talking about\\b", weight: 0.25, code: engagement-bait, label: Engagement bait }
+  - { id: let-that-sink, re: "\\blet that sink in\\b|\\bread that again\\b", weight: 0.25, code: engagement-bait, label: Engagement bait }
+  - { id: unpopular-opinion, re: "^\\s{0,8}unpopular opinion\\s{0,8}[:.]", flags: im, weight: 0.1, code: engagement-bait, label: Engagement bait }
+  - { id: stop-doing, re: "^\\s{0,8}stop (?:doing|using|saying|posting) [^.\\n]{1,40}\\.\\s{0,8}$", flags: im, weight: 0.14, code: engagement-bait, label: Engagement bait }
+  - { id: save-this-post, re: "\\b(?:save|bookmark) this (?:post|thread|for later)\\b|\\bp\\.?s\\.? (?:save|share|repost)\\b", weight: 0.22, code: engagement-bait, label: Engagement bait }
+  - { id: like-if, re: "\\b(?:like|comment|share|type) (?:if you|\\\"?yes\\\"? if)\\b|👇 ?$", flags: im, weight: 0.18, code: engagement-bait, label: Engagement bait }
+  - { id: most-people-dont, re: "\\b(?:most|99%|9[05]% of) (?:people|founders|developers|marketers) (?:don'?t|never|will never|have no idea)\\b", weight: 0.2, code: engagement-bait, label: Engagement bait }
+  - { id: i-was-fired, re: "\\b(?:i|we) (?:got|was|were) (?:fired|rejected|laid off)\\.\\s{0,8}\\n", weight: 0.08, code: engagement-bait, label: Engagement bait }
+  - { id: link-in-comments, re: "\\blink (?:is )?in (?:the )?(?:first )?comments?\\b|\\blink in bio\\b", weight: 0.14, code: engagement-bait, label: Engagement bait }
+  - { id: secret-sauce, re: "\\b(?:the )?secret (?:sauce|nobody|they don'?t want)\\b", weight: 0.14, code: engagement-bait, label: Engagement bait }
+
+  - { id: you-wont-believe, re: "\\byou won'?t believe\\b|\\bwill (?:shock|blow your mind|leave you speechless)\\b|\\b(?:doctors|scientists|experts) (?:hate|are (?:shocked|baffled|speechless))\\b", weight: 0.35, code: ai-voiceover, label: Clickbait title }
+  - { id: reddit-story, re: "\\b(?:r/)?(?:aita|aitah|amitheasshole|prorevenge|maliciouscompliance|entitledparents|nuclearrevenge|tifu)\\b|\\breddit stor(?:y|ies)\\b", weight: 0.4, code: ai-voiceover, label: AI voiceover compilation }
+  - { id: hours-of-stories, re: "\\b\\d{1,2}\\+? ?(?:hours?|hrs?) of (?:\\w+ )?(?:stories|facts|reddit|scary|horror|true crime|bedtime)\\b", weight: 0.45, code: ai-voiceover, label: AI voiceover compilation }
+  - { id: stories-for-sleep, re: "\\b(?:stories|facts|history) (?:to fall asleep to|for sleep)\\b|\\bfall asleep (?:to|fast)\\b", weight: 0.3, code: ai-voiceover, label: AI voiceover compilation }
+  - { id: ai-voiced, re: "\\bai (?:voice(?:over|d)?|narrat(?:ed|ion|or))\\b|\\b(?:ai|chatgpt|midjourney) (?:imagines|predicts|reveals|shows)\\b", weight: 0.4, code: ai-voiceover, label: AI voiceover compilation }
+  - { id: recap-explained, re: "\\b(?:movie|series|manhwa|manga|anime|drama) recap(?:ped)?\\b|\\bexplained in \\d+ minutes\\b", weight: 0.2, code: ai-voiceover, label: AI voiceover compilation }
+  - { id: last-one-shocked, re: "\\b(?:the )?last one (?:will )?(?:shock|surprise|blow)\\w*\\b|#\\d+ will (?:shock|surprise)\\b", weight: 0.3, code: ai-voiceover, label: Clickbait title }
+  - { id: gone-wrong, re: "\\((?:gone wrong|not clickbait|emotional|must watch|shocking)\\)", weight: 0.22, code: ai-voiceover, label: Clickbait title }
+  - { id: then-this-happened, re: "\\b(?:then|and then) (?:this|the unthinkable) happened\\b|\\bwhat happened next\\b|\\bwhat (?:he|she|they) found\\b.*\\b(?:shock|stun|terrif)", weight: 0.35, code: ai-voiceover, label: Clickbait title }
+  - { id: hidden-truth, re: "\\bthe (?:hidden|dark|untold|terrifying|disturbing) (?:truth|secret|history|reality) (?:about|of|behind)\\b|\\bthey (?:don'?t want|never told) you\\b", weight: 0.22, code: ai-voiceover, label: Clickbait title }
+
+  - { id: seo-faq, re: "\\bfrequently asked questions\\b|\\bpeople also ask\\b", weight: 0.08, code: low-density, label: SEO filler }
+  - { id: seo-best-x-2026, re: "\\b(?:best|top) \\d{1,3} [^.\\n]{1,50} (?:in|for) 20\\d\\d\\b", weight: 0.1, code: low-density, label: SEO filler }
+  - { id: seo-everything-need-know, re: "\\beverything you need to know\\b|\\bthe ultimate guide\\b", weight: 0.14, code: low-density, label: SEO filler }
+  - { id: seo-affiliate, re: "\\bas an amazon associate\\b|\\bthis post (?:may )?contains? affiliate links\\b", weight: 0.08, code: low-density, label: SEO filler }
+  - { id: seo-whats-more, re: "\\bwhat'?s more,|\\bmoreover,|\\bfurthermore,|\\badditionally,", weight: 0.05, code: template-opener, label: Generic AI template }
+  - { id: vocab-delve, re: "\\bdelv(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-showcase, re: "\\bshowcas(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-underscore, re: "\\bunderscor(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-intricate, re: "\\bintricat(?:e|ely|ies|y)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-pivotal, re: "\\bpivotal\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-realm, re: "\\brealms?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-tapestry, re: "\\btapestry\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-meticulous, re: "\\bmeticulous(?:ly)?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-commendable, re: "\\bcommendable\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-notably, re: "\\bnotably\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-multifaceted, re: "\\bmultifaceted\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-foster, re: "\\bfoster(?:s|ed|ing)?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-holistic, re: "\\bholistic\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-leverage, re: "\\bleverag(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-seamless, re: "\\bseamless(?:ly)?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-empower, re: "\\bempower(?:s|ed|ing|ment)?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-elevate, re: "\\belevat(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-navigate, re: "\\bnavigat(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-landscape, re: "\\blandscape\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-testament, re: "\\btestament\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-embark, re: "\\bembark(?:s|ed|ing)?\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-resonate, re: "\\bresonat(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-transformative, re: "\\btransformative\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-groundbreaking, re: "\\bgroundbreaking\\b|\\bcutting[- ]edge\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-captivate, re: "\\bcaptivat(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-vibrant, re: "\\bvibrant\\b|\\bbustling\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-crucial, re: "\\bcrucial\\b|\\bparamount\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-unwavering, re: "\\bunwavering\\b|\\binvaluable\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-interplay, re: "\\binterplay\\b|\\bnuanced\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-thrive, re: "\\bthriv(?:e|es|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-enhance, re: "\\benhanc(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: vocab-streamline, re: "\\bstreamlin(?:e|es|ed|ing)\\b", weight: 0.06, code: template-opener, label: Generic AI template }
+  - { id: both-sides-closer, re: "\\b(?:ultimately|in the end),? (?:the (?:right|best|ideal) (?:choice|balance|approach|answer|option|decision) )?(?:really )?(?:depends on|comes down to)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: on-one-hand, re: "\\bon (?:the )?one hand\\b[^.]{0,200}\\.\\s{1,8}on the other hand\\b", weight: 0.12, code: template-opener, label: Generic AI template }
+  - { id: several-factors, re: "\\bthere are (?:several|many|a few|a number of) (?:key )?(?:factors|things|aspects|considerations) to (?:consider|keep in mind)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: moments-like-these, re: "\\bit'?s (?:moments|stories|people) like (?:these|this) that\\b", weight: 0.22, code: template-opener, label: Generic reply }
+  - { id: keep-up-the-work, re: "\\bkeep up the (?:great|amazing|fantastic|awesome|incredible) work\\b", weight: 0.12, code: template-opener, label: Generic reply }
+  - { id: perfectly-captures, re: "\\b(?:this|you) (?:perfectly|beautifully) (?:captures?|encapsulates?|sums? up)\\b", weight: 0.2, code: template-opener, label: Generic reply }
+  - { id: those-who-embrace, re: "\\bthose who (?:embrace|adapt to|harness) (?:it|this|change|ai)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: review-exceeded, re: "\\b(?:exceeded (?:all )?my expectations|must[- ]have for (?:anyone|everyone)|highly recommend(?:ed)? (?:to everyone|it to anyone|this to anyone))\\b", weight: 0.16, code: template-opener, label: Generic review }
+  - { id: sleek-design, re: "\\b(?:sleek|user[- ]friendly|ergonomic) design\\b", weight: 0.08, code: template-opener, label: Generic review }
+  - { id: stay-tuned, re: "\\bstay tuned\\b", weight: 0.06, code: engagement-bait, label: Engagement bait }
+  - { id: like-subscribe, re: "\\b(?:like,? (?:and )?subscribe|hit the bell|smash (?:the|that) like)\\b", weight: 0.16, code: engagement-bait, label: Engagement bait }
+  - { id: in-this-article-explore, re: "\\bin this (?:article|post|guide|video|blog post),? we(?:'ll| will) (?:explore|delve|dive|uncover|look at|walk you through)\\b", weight: 0.18, code: template-opener, label: Generic AI template }
+  - { id: captured-hearts, re: "\\bcaptured the hearts (?:and \\w+ )?of\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: no-longer-dream, re: "\\bno longer (?:just )?a (?:dream|distant dream|fantasy)\\b", weight: 0.2, code: template-opener, label: Generic AI template }
+  - { id: heres-how-i-did-it, re: "\\bhere'?s (?:what changed|how i did it|my exact (?:prompt|process|system|framework|playbook)|what worked)\\b", weight: 0.16, code: engagement-bait, label: Engagement bait }
+  - { id: journey-not-destination, re: "\\bisn'?t a destination,? it'?s a journey\\b|\\bnot a destination,? but a journey\\b", weight: 0.25, code: template-opener, label: Generic AI template }
