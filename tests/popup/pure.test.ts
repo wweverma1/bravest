@@ -163,12 +163,15 @@ describe('popup page activity', () => {
 
   it('shows the last AI check and how long it took', async () => {
     const { aiCopy, fmtSeconds } = await import('../../src/popup/app');
-    expect(fmtSeconds(40)).toBe('under 0.1s');
+    expect(fmtSeconds(40)).toBe('0.1s');
+    expect(fmtSeconds(3000)).toBe('3s');
     expect(fmtSeconds(1440)).toBe('1.4s');
     expect(fmtSeconds(12600)).toBe('13s');
     expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: null }).text).toBe('AI is reading a post…');
-    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'My husband and I', ms: 1400, slop: false } }).text)
-      .toBe('AI took 1.4s · “My husband and I”');
+    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'The whole school saw it happen', ms: 3000, slop: false } }).text)
+      .toBe('Last checked “The whole school saw…” 3s');
+    expect(aiCopy('ollama', null, { checked: 9, asked: 2, hidden: 0, last: { text: 'Short one', ms: 1400, slop: false } }).text)
+      .toBe('Last checked “Short one” 1.4s');
     expect(aiCopy('layer1', null, { checked: 9, asked: 0, hidden: 0, last: null }).text).toBe('Basic shield');
   });
 });
