@@ -6,3 +6,6 @@ src/generated/
 *.zip
 coverage/
 .DS_Store
+brand/sheet.png
+brand/out/*@2x.png
+brand/out/icons/*-x.png

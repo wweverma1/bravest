@@ -36,6 +36,7 @@ const entries = [
   { in: 'src/content/index.ts', out: 'content', format: 'iife' },
   { in: 'src/popup/popup.ts', out: 'popup', format: 'iife' },
   { in: 'src/dashboard/dashboard.ts', out: 'dashboard', format: 'iife' },
+  { in: 'src/onboarding/onboarding.ts', out: 'onboarding', format: 'iife' },
 ];
 if (target === 'chrome') entries.push({ in: 'src/offscreen/offscreen.ts', out: 'offscreen', format: 'esm' });
 
@@ -51,6 +52,8 @@ const copy = (from, to) => { if (fs.existsSync(from)) fs.cpSync(from, to, { recu
 copy(path.join(root, 'public'), out);
 for (const f of ['popup.html', 'popup.css']) copy(path.join(root, 'src/popup', f), path.join(out, f));
 for (const f of ['dashboard.html', 'dashboard.css']) copy(path.join(root, 'src/dashboard', f), path.join(out, f));
+for (const f of ['onboarding.html', 'onboarding.css']) copy(path.join(root, 'src/onboarding', f), path.join(out, f));
+if (fs.existsSync(path.join(root, 'src/ui/tokens.css'))) copy(path.join(root, 'src/ui/tokens.css'), path.join(out, 'tokens.css'));
 if (target === 'chrome') copy(path.join(root, 'src/offscreen/offscreen.html'), path.join(out, 'offscreen.html'));
 copy(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
 
