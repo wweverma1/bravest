@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in Bravest is broken, slow or confusing.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: What went wrong?
+      description: What did you expect, and what happened instead? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open https://...
+        2. Scroll down
+        3. ...
+    validations:
+      required: false
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Brave
+        - Edge
+        - Arc
+        - Opera
+        - Vivaldi
+        - Firefox
+        - Safari
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - ChromeOS
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: AI engine (popup > Engine tab)
+      options:
+        - Built-in rules only (Layer 1)
+        - Chrome built-in AI (Gemini Nano)
+        - Ollama
+        - llama.cpp
+        - Transformers.js (experimental)
+        - Bring your own key
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Bravest version
+      placeholder: Bravest v0.1.0
+    validations:
+      required: false
+  - type: textarea
+    id: setup-log
+    attributes:
+      label: Local AI setup output (if the problem is with the setup script)
+      description: Paste the last 30 lines the setup window printed.
+      render: text
+    validations:
+      required: false

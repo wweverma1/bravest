@@ -1,0 +1,36 @@
+name: Share hidden-item feedback
+description: Sent from the Bravest popup ("Review hidden" then "Share with community"). Maintainers turn these into rule updates.
+title: "[Feedback] "
+labels: ["community-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report was prepared by the Bravest popup from items you reviewed on a page.
+        By default it contains only domains, account ids, rule ids, scores and content hashes, never the text you read.
+        Text snippets are included only if you ticked "Include text snippets". Check it below before you submit.
+  - type: textarea
+    id: report
+    attributes:
+      label: Feedback batch
+      description: Filled in by Bravest. A JSON list of items with your decision (slop or not-slop) for each.
+      placeholder: |
+        ```json
+        [{"domain":"example.com","kind":"post","reasonCode":"template-opener","confidence":0.82,"signals":["template-opener"],"ruleIds":["fast-paced-world"],"decision":"not-slop","hash":"..."}]
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else? (optional)
+      description: Patterns you noticed, a site that is always wrong, ideas for a new rule.
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Privacy check
+      options:
+        - label: I checked the batch above and it contains nothing private.
+          required: true

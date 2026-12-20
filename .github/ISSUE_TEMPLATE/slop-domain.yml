@@ -1,0 +1,43 @@
+name: Submit a slop domain
+description: Suggest a website that mass-publishes AI-generated filler, scraped reprints or fake news.
+title: "[Slop domain] "
+labels: ["slop-domain", "rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Domains on the community list are hidden for every Bravest user, so the bar is high.
+        A site that merely uses AI tools is not slop. We need public evidence of mass low-value or fabricated content.
+  - type: input
+    id: target
+    attributes:
+      label: Domain
+      description: Just the domain, without https:// or a path.
+      placeholder: example-content-farm.com
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Why it is slop, with evidence
+      description: Link at least one public source (investigation, report, archive) and two or three example pages.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Checklist
+      options:
+        - label: This is not a whole platform (medium.com, substack.com, blogspot.com, youtube.com and similar are never listed).
+          required: true
+        - label: I included a public source that documents the problem.
+          required: true
+        - label: I am not reporting a site because I dislike its opinions or politics.
+          required: true
+  - type: input
+    id: context
+    attributes:
+      label: Bravest version
+      placeholder: Bravest v0.1.0
+    validations:
+      required: false

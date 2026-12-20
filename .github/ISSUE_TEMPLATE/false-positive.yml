@@ -1,0 +1,33 @@
+name: Report a false positive
+description: Bravest hid or dimmed something that is not AI slop.
+title: "[False positive] "
+labels: ["false-positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Bravest more accurate. False positives are the bugs we care about most.
+        Please do not paste private messages or personal information.
+  - type: input
+    id: target
+    attributes:
+      label: Page or item URL
+      description: The link to the post, video, comment or page that was wrongly hidden.
+      placeholder: https://www.reddit.com/r/example/comments/abc123/
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened?
+      description: What did the Bravest label say (for example "Generic AI template · 72%")? Why is it not slop?
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Bravest version and settings
+      description: Bravest version, mode, sensitivity and engine (popup > Contribute shows the version).
+      placeholder: Bravest v0.1.0 · mode collapse · sensitivity balanced · engine layer1
+    validations:
+      required: false

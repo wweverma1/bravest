@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:all
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bravest-${{ github.sha }}
+          path: |
+            dist/
+            dist-firefox/
+            bravest-*.zip
+          if-no-files-found: error
+
+  rules:
+    name: Validate community rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/compile-rules.mjs --out=dist-rules/rules.json
+      - name: Check compiled rules
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("dist-rules/rules.json", "utf8"));
+            const ok = typeof r.version === "string" && Array.isArray(r.domains) && Array.isArray(r.authors) && Array.isArray(r.patterns);
+            if (!ok) { console.error("dist-rules/rules.json has the wrong shape"); process.exit(1); }
+            for (const p of r.patterns) new RegExp(p.source, p.flags);
+            console.log(`rules ${r.version}: ${r.domains.length} domains, ${r.authors.length} authors, ${r.patterns.length} patterns`);
+          '
+      - run: npm run eval
+        continue-on-error: true
+
+  scripts:
+    name: Check setup scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bash syntax
+        run: |
+          bash -n scripts/setup-mac.sh
+          bash -n scripts/setup-linux.sh
+      - name: ShellCheck
+        run: shellcheck -S warning scripts/setup-mac.sh scripts/setup-linux.sh
+      - name: Linux dry run
+        run: bash scripts/setup-linux.sh --dry-run | tee /tmp/dry.txt && grep -qx DRYRUN /tmp/dry.txt
+      - name: PowerShell syntax
+        shell: pwsh
+        run: |
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/setup-windows.ps1", [ref]$null, [ref]$errs)
+          if ($errs.Count -gt 0) { $errs | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
+          Write-Host 'setup-windows.ps1 parses cleanly'
