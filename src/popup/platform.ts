@@ -33,7 +33,7 @@ export async function tabSend(tabId: number | undefined, cmd: TabCommand): Promi
 
 export async function tabAsk<R>(tabId: number | undefined, cmd: TabCommand, ms = 1500): Promise<R | null> {
   if (tabId == null) return null;
-  if (isDemo()) return (cmd.type === 'page-stats' ? { checked: 48, asked: 6, hidden: 3, last: { text: 'Just some background info first: my husband and I', ms: 1400, slop: false } } : null) as R | null;
+  if (isDemo()) return (cmd.type === 'page-stats' ? { checked: 48, asked: 6, hidden: 3, last: { text: 'Took me three weekends to fix this old carburetor', ms: 1400, slop: false } } : null) as R | null;
   try {
     const r = await withTimeout(Promise.resolve(chrome.tabs.sendMessage(tabId, cmd)), ms);
     return (r ?? null) as R | null;

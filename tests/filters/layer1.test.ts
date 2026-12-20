@@ -218,8 +218,8 @@ describe('reaction bait and scams', () => {
 });
 
 describe('video-only patterns', () => {
-  const title = 'AITAH for being upset about what happened a few nights ago?';
-  const text = 'Just some background info first: my husband and I have been together for 8 years. He has always been the type of person that loves to work and prioritizes it over everything.';
+  const title = 'AITAH for being annoyed at my partner after last weekend?';
+  const text = 'Some context first: my partner and I have lived together for six years. He works long hours and I have always been fine with that.';
 
   it('does not treat a real AITAH post on Reddit as an AI voiceover', () => {
     const r = score({ kind: 'post', domain: 'www.reddit.com', title, text });
