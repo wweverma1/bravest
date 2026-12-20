@@ -1,0 +1,29 @@
+{
+  "name": "bravest",
+  "version": "0.1.0",
+  "description": "Brave blocks ads. Bravest blocks the slop. Open-source anti-AI-slop browser shield.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": "https://github.com/wweverma1/bravest",
+  "scripts": {
+    "build": "node tools/build.mjs --target=chrome",
+    "build:firefox": "node tools/build.mjs --target=firefox",
+    "build:all": "node tools/build.mjs --target=chrome && node tools/build.mjs --target=firefox",
+    "watch": "node tools/build.mjs --target=chrome --watch",
+    "rules": "node tools/compile-rules.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "eval": "node tools/eval.mjs",
+    "package": "node tools/package.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}
