@@ -107,6 +107,8 @@ export interface Settings {
   theme: 'system' | 'dark' | 'light';
   /** Fetch updated community rules (static public JSON, no identifiers) once a day. */
   ruleSync: boolean;
+  /** Show the in-page "N hidden" review pill. */
+  showPill: boolean;
 }
 
 export const SENSITIVITY_THRESHOLD: Record<Sensitivity, { slop: number; uncertain: number }> = {
@@ -143,6 +145,35 @@ export interface SlopJudge {
   judge(input: JudgeInput, signal?: AbortSignal): Promise<Verdict | null>;
 }
 
+// ---------- Review log (peek at hidden content, improve rules) ----------
+
+/** One treated item, kept per tab (session only) so the user can review what Bravest hid. */
+export interface HiddenEntry {
+  hash: string;
+  kind: ItemKind;
+  domain: string;
+  url?: string;
+  title?: string;
+  /** First ~200 chars of text. Stays on device; only shared if the user explicitly ticks 'include text'. */
+  snippet: string;
+  authorId?: string;
+  linkDomain?: string;
+  verdict: Verdict;
+  /** Signal codes that fired (from HeuristicResult.signals), e.g. ['template-opener','engagement-bait']. */
+  signals: string[];
+  /** Matched community rule ids, if any (e.g. 'pattern:delve-into', 'domain:example.com'). */
+  ruleIds?: string[];
+  ts: number;
+  /** User decision from review UI or stub buttons. */
+  decision?: 'slop' | 'not-slop';
+}
+
+/** Messages the background/popup send TO a content script via chrome.tabs.sendMessage. */
+export type TabCommand =
+  | { type: 'reveal'; hash: string }      // scroll to + reveal item
+  | { type: 'rehide'; hash: string }
+  | { type: 'open-review' };              // open the in-page review panel
+
 // ---------- Messages (content/popup <-> background) ----------
 
 export interface Stats {
@@ -164,7 +195,10 @@ export type Request =
   | { type: 'engine-status' }
   | { type: 'engine-test'; engine: EngineId }
   | { type: 'get-rules-info' }
-  | { type: 'enable-tab'; tabId: number };
+  | { type: 'enable-tab'; tabId: number }
+  | { type: 'log-hidden'; entries: HiddenEntry[] }
+  | { type: 'hidden-log'; tabId?: number }
+  | { type: 'decide'; hash: string; tabId?: number; decision: 'slop' | 'not-slop' };
 
 export interface ResponseMap {
   judge: { verdicts: (Verdict | null)[] };
@@ -178,6 +212,9 @@ export interface ResponseMap {
   'engine-test': EngineStatus;
   'get-rules-info': { version: string; counts: Record<string, number> };
   'enable-tab': { ok: boolean; error?: string };
+  'log-hidden': { ok: true };
+  'hidden-log': { entries: HiddenEntry[] };
+  decide: { ok: true };
 }
 
 // ---------- Adapters (Layer 0) ----------
